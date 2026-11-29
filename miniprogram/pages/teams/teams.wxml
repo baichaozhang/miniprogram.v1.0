@@ -1,0 +1,102 @@
+<view class="container">
+  <!-- 顶部操作栏 -->
+  <view class="top-actions">
+    <view class="action-card action-create" bindtap="onOpenCreate">
+      <view class="action-icon">➕</view>
+      <view class="action-text">创建新团队</view>
+    </view>
+    <view class="action-card action-join" bindtap="onOpenJoin">
+      <view class="action-icon">🔗</view>
+      <view class="action-text">邀请码加入</view>
+    </view>
+  </view>
+
+  <!-- 团队列表 -->
+  <view class="section-header">我的团队 ({{teams.length}})</view>
+
+  <view wx:if="{{teams.length > 0}}">
+    <view
+      class="card team-card"
+      wx:for="{{teams}}"
+      wx:key="id"
+      data-id="{{item.id}}"
+      bindtap="onGoTeamDetail"
+    >
+      <view class="row-between team-top">
+        <view class="team-name">{{item.name}}</view>
+        <text class="badge badge-team">{{item.memberCount}} 人</text>
+      </view>
+      <view class="team-desc">{{item.description}}</view>
+
+      <view class="team-stats">
+        <view class="t-stat">
+          <text class="t-stat-num">{{item.taskTotal}}</text>
+          <text class="t-stat-label">总任务</text>
+        </view>
+        <view class="t-stat">
+          <text class="t-stat-num text-success">{{item.completionRate}}%</text>
+          <text class="t-stat-label">完成率</text>
+        </view>
+        <view class="t-stat">
+          <text class="t-stat-num {{item.overdueCount > 0 ? 'text-danger' : ''}}">{{item.overdueCount}}</text>
+          <text class="t-stat-label">已逾期</text>
+        </view>
+      </view>
+
+      <view class="row-between team-footer">
+        <view class="avatars">
+          <view class="avatar-chip" wx:for="{{item.members}}" wx:for-item="m" wx:key="id">
+            {{m.avatarText}}
+          </view>
+        </view>
+        <text class="invite-code">邀请码: {{item.inviteCode}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="empty-state" wx:else>
+    <view class="empty-icon">👥</view>
+    <view class="empty-title">暂未加入任何团队</view>
+    <view class="empty-desc">创建一个团队或输入邀请码加入协作</view>
+  </view>
+
+  <!-- 创建团队弹窗 -->
+  <view class="modal-mask" wx:if="{{showCreateModal}}" bindtap="onCloseModals">
+    <view class="modal-box" catchtap="true">
+      <view class="modal-title">创建新团队</view>
+      <input
+        class="modal-input"
+        placeholder="输入团队名称（如：产品研发组）"
+        value="{{newTeamName}}"
+        bindinput="onInputName"
+      />
+      <textarea
+        class="modal-textarea"
+        placeholder="团队简介（选填）"
+        value="{{newTeamDesc}}"
+        bindinput="onInputDesc"
+      />
+      <view class="modal-btns">
+        <button class="btn-outline modal-btn" bindtap="onCloseModals">取消</button>
+        <button class="btn-primary modal-btn" bindtap="onSubmitCreate">确认创建</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 加入团队弹窗 -->
+  <view class="modal-mask" wx:if="{{showJoinModal}}" bindtap="onCloseModals">
+    <view class="modal-box" catchtap="true">
+      <view class="modal-title">通过邀请码加入团队</view>
+      <input
+        class="modal-input"
+        placeholder="输入邀请码（如：DEV2026）"
+        value="{{inviteCode}}"
+        bindinput="onInputCode"
+      />
+      <view class="modal-btns">
+        <button class="btn-outline modal-btn" bindtap="onCloseModals">取消</button>
+        <button class="btn-primary modal-btn" bindtap="onSubmitJoin">立即加入</button>
+      </view>
+    </view>
+  </view>
+</view>

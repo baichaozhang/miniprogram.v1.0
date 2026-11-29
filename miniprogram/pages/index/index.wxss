@@ -1,0 +1,280 @@
+.hero-card {
+  background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+  border-radius: 24rpx;
+  padding: 32rpx;
+  color: #FFFFFF;
+  margin-bottom: 20rpx;
+  box-shadow: 0 10rpx 24rpx rgba(37, 99, 235, 0.22);
+}
+
+.hero-header {
+  margin-bottom: 28rpx;
+}
+
+.hero-title {
+  font-size: 38rpx;
+  font-weight: 700;
+}
+
+.hero-subtitle {
+  font-size: 24rpx;
+  opacity: 0.85;
+  margin-top: 4rpx;
+}
+
+.hero-action {
+  background-color: rgba(255, 255, 255, 0.2);
+  padding: 12rpx 24rpx;
+  border-radius: 999rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12rpx;
+  background-color: rgba(255, 255, 255, 0.14);
+  border-radius: 16rpx;
+  padding: 20rpx 12rpx;
+}
+
+.stat-item {
+  text-align: center;
+}
+
+.stat-num {
+  font-size: 36rpx;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.stat-label {
+  font-size: 22rpx;
+  opacity: 0.9;
+  margin-top: 6rpx;
+}
+
+.text-warning {
+  color: #FDE68A;
+}
+
+.text-danger {
+  color: #FECACA;
+}
+
+.text-success {
+  color: #A7F3D0;
+}
+
+.overdue-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: #FEF2F2;
+  border: 2rpx solid #FECACA;
+  color: #DC2626;
+  border-radius: 16rpx;
+  padding: 20rpx 24rpx;
+  margin-bottom: 20rpx;
+}
+
+.overdue-icon {
+  margin-right: 12rpx;
+  font-size: 28rpx;
+}
+
+.overdue-text {
+  font-size: 25rpx;
+  font-weight: 600;
+}
+
+.overdue-arrow {
+  font-size: 32rpx;
+  font-weight: 700;
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  background-color: #FFFFFF;
+  border-radius: 16rpx;
+  padding: 16rpx 24rpx;
+  margin-bottom: 20rpx;
+  box-shadow: 0 2rpx 10rpx rgba(15, 23, 42, 0.03);
+}
+
+.search-icon {
+  font-size: 26rpx;
+  margin-right: 14rpx;
+}
+
+.search-input {
+  flex: 1;
+  font-size: 26rpx;
+  height: 44rpx;
+}
+
+.search-clear {
+  color: #94A3B8;
+  padding: 4rpx 10rpx;
+  font-size: 26rpx;
+}
+
+.tabs-scroll {
+  width: 100%;
+  margin-bottom: 20rpx;
+  white-space: nowrap;
+}
+
+.tabs-row {
+  display: flex;
+  flex-direction: row;
+  gap: 16rpx;
+}
+
+.tab-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 12rpx 28rpx;
+  border-radius: 999rpx;
+  background-color: #FFFFFF;
+  color: #64748B;
+  font-size: 26rpx;
+  font-weight: 500;
+}
+
+.tab-pill-active {
+  background-color: #2563EB;
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+.tab-dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  background-color: #EF4444;
+  margin-left: 8rpx;
+}
+
+.task-card {
+  background-color: #FFFFFF;
+  border-radius: 20rpx;
+  padding: 24rpx;
+  margin-bottom: 18rpx;
+  box-shadow: 0 4rpx 14rpx rgba(15, 23, 42, 0.04);
+  border-left: 8rpx solid transparent;
+}
+
+.task-card-overdue {
+  border-left-color: #EF4444;
+  background-color: #FFFBFB;
+}
+
+.task-main {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+}
+
+.checkbox {
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 50%;
+  border: 3rpx solid #CBD5E1;
+  margin-right: 20rpx;
+  margin-top: 4rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.checkbox-checked {
+  background-color: #10B981;
+  border-color: #10B981;
+}
+
+.check-mark {
+  color: #FFFFFF;
+  font-size: 24rpx;
+  font-weight: 700;
+}
+
+.task-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.task-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #0F172A;
+  margin-bottom: 12rpx;
+  word-break: break-all;
+}
+
+.task-title-done {
+  text-decoration: line-through;
+  color: #94A3B8;
+}
+
+.task-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-bottom: 16rpx;
+}
+
+.task-footer {
+  font-size: 22rpx;
+  flex-wrap: wrap;
+  gap: 8rpx;
+}
+
+.due-text {
+  font-weight: 600;
+}
+
+.due-danger {
+  color: #DC2626;
+}
+
+.due-warning {
+  color: #D97706;
+}
+
+.due-success {
+  color: #059669;
+}
+
+.due-normal {
+  color: #64748B;
+}
+
+.meta-right {
+  color: #94A3B8;
+  font-size: 22rpx;
+}
+
+.remind-tag {
+  margin-right: 6rpx;
+}
+
+.fab {
+  position: fixed;
+  right: 36rpx;
+  bottom: 48rpx;
+  width: 104rpx;
+  height: 104rpx;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+  color: #FFFFFF;
+  font-size: 56rpx;
+  line-height: 98rpx;
+  text-align: center;
+  box-shadow: 0 10rpx 24rpx rgba(37, 99, 235, 0.35);
+  z-index: 99;
+}

@@ -1,0 +1,113 @@
+.profile-card {
+  padding: 28rpx;
+}
+
+.avatar-lg {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+  color: #FFFFFF;
+  font-size: 40rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 22rpx;
+}
+
+.user-info {
+  flex: 1;
+}
+
+.user-name {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.user-role {
+  font-size: 24rpx;
+  color: #64748B;
+  margin-top: 4rpx;
+}
+
+.quick-tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16rpx;
+  margin-top: 24rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx solid #F1F5F9;
+}
+
+.tool-btn {
+  background-color: #F8FAFC;
+  border: 2rpx solid #E2E8F0;
+  border-radius: 14rpx;
+  text-align: center;
+  padding: 16rpx 0;
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #334155;
+}
+
+.section-bar {
+  margin: 24rpx 4rpx 16rpx;
+}
+
+.section-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #334155;
+}
+
+.mark-read {
+  font-size: 25rpx;
+  color: #2563EB;
+  font-weight: 600;
+}
+
+.notif-card {
+  padding: 24rpx;
+  margin-bottom: 16rpx;
+}
+
+.notif-unread {
+  border-left: 8rpx solid #2563EB;
+  background-color: #F8FAFF;
+}
+
+.notif-top {
+  margin-bottom: 10rpx;
+}
+
+.unread-dot {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  background-color: #EF4444;
+  margin-right: 10rpx;
+}
+
+.notif-title {
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #0F172A;
+  margin-left: 10rpx;
+}
+
+.notif-time {
+  font-size: 22rpx;
+  color: #94A3B8;
+}
+
+.notif-content {
+  font-size: 25rpx;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.reset-wrap {
+  margin-top: 32rpx;
+}

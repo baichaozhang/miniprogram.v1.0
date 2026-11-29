@@ -1,0 +1,45 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/teams/teams",
+    "pages/team-detail/team-detail",
+    "pages/task-form/task-form",
+    "pages/task-detail/task-detail",
+    "pages/profile/profile"
+  ],
+  "window": {
+    "backgroundTextStyle": "dark",
+    "navigationBarBackgroundColor": "#FFFFFF",
+    "navigationBarTitleText": "任务脉搏",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#F5F7FA"
+  },
+  "tabBar": {
+    "color": "#8E95A5",
+    "selectedColor": "#2563EB",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/index/index",
+        "text": "任务",
+        "iconPath": "images/tab/tasks.png",
+        "selectedIconPath": "images/tab/tasks-active.png"
+      },
+      {
+        "pagePath": "pages/teams/teams",
+        "text": "团队",
+        "iconPath": "images/tab/teams.png",
+        "selectedIconPath": "images/tab/teams-active.png"
+      },
+      {
+        "pagePath": "pages/profile/profile",
+        "text": "提醒与我",
+        "iconPath": "images/tab/profile.png",
+        "selectedIconPath": "images/tab/profile-active.png"
+      }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

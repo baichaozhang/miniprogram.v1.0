@@ -1,0 +1,60 @@
+<view class="container">
+  <!-- 用户与模式卡片 -->
+  <view class="card profile-card">
+    <view class="row">
+      <view class="avatar-lg">{{user.avatarText || '林'}}</view>
+      <view class="user-info">
+        <view class="user-name">{{user.name}}</view>
+        <view class="user-role">{{user.role}}</view>
+      </view>
+      <text class="badge {{useCloud ? 'badge-success' : 'badge-primary'}}">
+        {{useCloud ? '云开发模式' : '本地演示模式'}}
+      </text>
+    </view>
+
+    <view class="quick-tools">
+      <view class="tool-btn" bindtap="onRequestSubscribe">🔔 订阅消息授权</view>
+      <view class="tool-btn" bindtap="onScanNow">🔄 立即检查逾期</view>
+    </view>
+  </view>
+
+  <!-- 提醒收件箱 -->
+  <view class="row-between section-bar">
+    <text class="section-title">提醒中心 ({{unreadCount}} 未读)</text>
+    <text class="mark-read" wx:if="{{unreadCount > 0}}" bindtap="onMarkAllRead">全部已读</text>
+  </view>
+
+  <view wx:if="{{notifications.length > 0}}">
+    <view
+      class="card notif-card {{!item.read ? 'notif-unread' : ''}}"
+      wx:for="{{notifications}}"
+      wx:key="id"
+      data-id="{{item.id}}"
+      data-taskid="{{item.taskId}}"
+      bindtap="onTapNotification"
+    >
+      <view class="row-between notif-top">
+        <view class="row">
+          <span class="unread-dot" wx:if="{{!item.read}}"></span>
+          <text class="badge {{item.type === 'overdue' ? 'badge-danger' : item.type === 'reminder' ? 'badge-warning' : 'badge-team'}}">
+            {{item.typeLabel}}
+          </text>
+          <text class="notif-title">{{item.title}}</text>
+        </view>
+        <text class="notif-time">{{item.timeText}}</text>
+      </view>
+      <view class="notif-content">{{item.content}}</view>
+    </view>
+  </view>
+
+  <view class="empty-state" wx:else>
+    <view class="empty-icon">🔔</view>
+    <view class="empty-title">暂无提醒消息</view>
+    <view class="empty-desc">任务即将到期或发生逾期时，会第一时间在此通知您</view>
+  </view>
+
+  <!-- 底部演示重置 -->
+  <view class="reset-wrap" wx:if="{{!useCloud}}">
+    <button class="btn-outline" bindtap="onResetDemoData">重置本地演示数据</button>
+  </view>
+</view>

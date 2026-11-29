@@ -1,0 +1,121 @@
+<view class="container">
+  <!-- 任务基本信息 -->
+  <view class="card">
+    <view class="field-label">任务标题 *</view>
+    <input
+      class="field-input"
+      placeholder="例如：完成项目周报、联调登录接口..."
+      value="{{title}}"
+      bindinput="onInputTitle"
+      maxlength="80"
+    />
+
+    <view class="field-label">任务描述</view>
+    <textarea
+      class="field-textarea"
+      placeholder="补充任务目标、交付标准或注意事项（选填）"
+      value="{{description}}"
+      bindinput="onInputDesc"
+      maxlength="400"
+    />
+  </view>
+
+  <!-- 归属与优先级 -->
+  <view class="card">
+    <view class="field-label">任务类型</view>
+    <view class="segment-group">
+      <view
+        class="segment-item {{scope === 'personal' ? 'segment-active' : ''}}"
+        data-scope="personal"
+        bindtap="onSelectScope"
+      >
+        👤 个人任务
+      </view>
+      <view
+        class="segment-item {{scope === 'team' ? 'segment-active' : ''}}"
+        data-scope="team"
+        bindtap="onSelectScope"
+      >
+        👥 团队任务
+      </view>
+    </view>
+
+    <!-- 团队与指派人选择 -->
+    <view wx:if="{{scope === 'team'}}">
+      <view class="picker-row">
+        <text class="picker-label">所属团队</text>
+        <picker mode="selector" range="{{teams}}" range-key="name" value="{{teamIndex}}" bindchange="onTeamChange">
+          <view class="picker-val">{{teams[teamIndex].name || '请选择'}} ›</view>
+        </picker>
+      </view>
+
+      <view class="picker-row">
+        <text class="picker-label">指派负责人</text>
+        <picker mode="selector" range="{{members}}" range-key="name" value="{{memberIndex}}" bindchange="onMemberChange">
+          <view class="picker-val">{{members[memberIndex].name || '请选择'}} ›</view>
+        </picker>
+      </view>
+    </view>
+
+    <view class="field-label mt-24">优先级</view>
+    <view class="priority-group">
+      <view
+        class="priority-item {{priority === 'high' ? 'p-high-active' : ''}}"
+        data-priority="high"
+        bindtap="onSelectPriority"
+      >
+        高优先级
+      </view>
+      <view
+        class="priority-item {{priority === 'medium' ? 'p-med-active' : ''}}"
+        data-priority="medium"
+        bindtap="onSelectPriority"
+      >
+        中优先级
+      </view>
+      <view
+        class="priority-item {{priority === 'low' ? 'p-low-active' : ''}}"
+        data-priority="low"
+        bindtap="onSelectPriority"
+      >
+        低优先级
+      </view>
+    </view>
+  </view>
+
+  <!-- 截止时间与提醒设置 -->
+  <view class="card">
+    <view class="picker-row">
+      <text class="picker-label">截止日期</text>
+      <picker mode="date" value="{{dueDate}}" bindchange="onDateChange">
+        <view class="picker-val">{{dueDate}} ›</view>
+      </picker>
+    </view>
+
+    <view class="picker-row">
+      <text class="picker-label">截止时间</text>
+      <picker mode="time" value="{{dueTime}}" bindchange="onTimeChange">
+        <view class="picker-val">{{dueTime}} ›</view>
+      </picker>
+    </view>
+
+    <view class="picker-row">
+      <text class="picker-label">🔔 到期前提醒</text>
+      <picker mode="selector" range="{{reminderOptions}}" range-key="label" value="{{reminderIndex}}" bindchange="onReminderChange">
+        <view class="picker-val">{{reminderOptions[reminderIndex].label}} ›</view>
+      </picker>
+    </view>
+
+    <view class="picker-row no-border">
+      <view>
+        <view class="picker-label">⚠️ 逾期自动提醒</view>
+        <view class="picker-sub">超过截止时间未完成时自动推送提醒</view>
+      </view>
+      <switch checked="{{overdueRemind}}" color="#2563EB" bindchange="onOverdueSwitch" />
+    </view>
+  </view>
+
+  <button class="btn-primary submit-btn" loading="{{submitting}}" bindtap="onSubmit">
+    保存任务
+  </button>
+</view>

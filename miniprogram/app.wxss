@@ -1,0 +1,141 @@
+/**
+ * 全局样式系统 - 简洁现代的任务管理视觉规范
+ */
+page {
+  background-color: #F5F7FA;
+  color: #1E293B;
+  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica,
+    'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 28rpx;
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+
+view, text, input, textarea, button {
+  box-sizing: border-box;
+}
+
+.container {
+  padding: 24rpx;
+  padding-bottom: 140rpx;
+}
+
+.card {
+  background-color: #FFFFFF;
+  border-radius: 20rpx;
+  padding: 28rpx;
+  margin-bottom: 20rpx;
+  box-shadow: 0 4rpx 16rpx rgba(15, 23, 42, 0.04);
+}
+
+.row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.row-between {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.badge-primary {
+  background-color: #EFF6FF;
+  color: #2563EB;
+}
+
+.badge-team {
+  background-color: #F3E8FF;
+  color: #7C3AED;
+}
+
+.badge-danger {
+  background-color: #FEF2F2;
+  color: #DC2626;
+}
+
+.badge-warning {
+  background-color: #FFFBEB;
+  color: #D97706;
+}
+
+.badge-success {
+  background-color: #ECFDF5;
+  color: #059669;
+}
+
+.badge-muted {
+  background-color: #F1F5F9;
+  color: #64748B;
+}
+
+.btn-primary {
+  background-color: #2563EB;
+  color: #FFFFFF;
+  border-radius: 16rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+  height: 88rpx;
+  line-height: 88rpx;
+  text-align: center;
+  border: none;
+}
+
+.btn-primary::after {
+  border: none;
+}
+
+.btn-outline {
+  background-color: #FFFFFF;
+  color: #2563EB;
+  border: 2rpx solid #2563EB;
+  border-radius: 16rpx;
+  font-size: 28rpx;
+  font-weight: 500;
+  height: 80rpx;
+  line-height: 76rpx;
+  text-align: center;
+}
+
+.btn-outline::after {
+  border: none;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 100rpx 40rpx;
+  color: #94A3B8;
+  text-align: center;
+}
+
+.empty-icon {
+  font-size: 72rpx;
+  margin-bottom: 16rpx;
+}
+
+.empty-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #475569;
+  margin-bottom: 8rpx;
+}
+
+.empty-desc {
+  font-size: 24rpx;
+  color: #94A3B8;
+}

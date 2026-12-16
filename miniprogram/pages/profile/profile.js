@@ -192,7 +192,7 @@ Page({
         );
         wx.showModal({
           title: '订阅授权结果',
-          content: lines.join('\\n'),
+          content: lines.join('\n'),
           showCancel: false
         });
         return;

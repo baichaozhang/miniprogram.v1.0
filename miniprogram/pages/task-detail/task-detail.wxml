@@ -17,12 +17,15 @@
     <view class="detail-desc">{{task.description || '暂无详细描述'}}</view>
 
     <!-- 状态切换 -->
-    <view class="section-label">当前进度</view>
+    <view class="section-label">
+      当前进度
+      <text wx:if="{{!task.canUpdateStatus}}" class="permission-hint">（仅负责人、创建者或管理员可修改）</text>
+    </view>
     <view class="status-group">
       <view
         wx:for="{{statusOptions}}"
         wx:key="key"
-        class="status-btn {{task.status === item.key ? 'status-btn-active' : ''}}"
+        class="status-btn {{task.status === item.key ? 'status-btn-active' : ''}} {{!task.canUpdateStatus ? 'status-btn-disabled' : ''}}"
         data-status="{{item.key}}"
         bindtap="onChangeStatus"
       >
@@ -34,6 +37,10 @@
   <!-- 时间与提醒配置 -->
   <view class="card">
     <view class="card-title">时间与提醒设置</view>
+    <view class="info-row">
+      <text class="info-label">创建者</text>
+      <text class="info-val">{{task.creatorName}}</text>
+    </view>
     <view class="info-row">
       <text class="info-label">负责人</text>
       <text class="info-val">{{task.assigneeName}}</text>
@@ -59,7 +66,10 @@
     <view class="comment-list" wx:if="{{task.comments.length > 0}}">
       <view class="comment-item" wx:for="{{task.comments}}" wx:key="id">
         <view class="row-between comment-header">
-          <text class="comment-author">{{item.authorName}}</text>
+          <view class="row comment-author-row">
+            <text class="comment-author">{{item.authorName}}</text>
+            <text wx:if="{{item.roleLabel}}" class="badge {{item.roleClass}} comment-role-badge">{{item.roleLabel}}</text>
+          </view>
           <text class="comment-time">{{item.timeText}}</text>
         </view>
         <view class="comment-body">{{item.content}}</view>
@@ -67,7 +77,32 @@
     </view>
     <view class="comment-empty" wx:else>暂无进度备注，可在下方添加记录</view>
 
+    <view class="mention-bar" wx:if="{{task.scope === 'team' && showMentionPicker && task.teamMembers.length > 0}}">
+      <view class="mention-bar-title">选择要 @ 的成员：</view>
+      <scroll-view scroll-x class="mention-scroll" enable-flex>
+        <view class="mention-chips">
+          <view
+            class="mention-chip"
+            wx:for="{{task.teamMembers}}"
+            wx:key="id"
+            data-id="{{item.id}}"
+            data-name="{{item.name}}"
+            bindtap="onSelectMention"
+          >
+            @{{item.name}}
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+
     <view class="comment-input-row">
+      <view
+        wx:if="{{task.scope === 'team' && task.teamMembers.length > 0}}"
+        class="mention-trigger {{showMentionPicker ? 'mention-trigger-active' : ''}}"
+        bindtap="onToggleMentionPicker"
+      >
+        @
+      </view>
       <input
         class="comment-input"
         placeholder="输入任务进度或协作说明..."
@@ -76,13 +111,13 @@
         confirm-type="send"
         bindconfirm="onSubmitComment"
       />
-      <view class="comment-send" bindtap="onSubmitComment">发送</view>
+      <view class="comment-send" bindtap="onSubmitComment">{{submittingComment ? '发送中' : '发送'}}</view>
     </view>
   </view>
 
   <!-- 底部操作栏 -->
-  <view class="bottom-actions">
-    <button class="btn-outline action-btn" bindtap="onEditTask">编辑任务</button>
-    <button class="btn-danger action-btn" bindtap="onDeleteTask">删除任务</button>
+  <view class="bottom-actions" wx:if="{{task.canEdit || task.canDelete}}">
+    <button wx:if="{{task.canEdit}}" class="btn-outline action-btn" bindtap="onEditTask">编辑任务</button>
+    <button wx:if="{{task.canDelete}}" class="btn-danger action-btn" bindtap="onDeleteTask">删除任务</button>
   </view>
 </view>

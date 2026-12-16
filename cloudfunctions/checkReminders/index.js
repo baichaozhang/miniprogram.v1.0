@@ -14,6 +14,21 @@ function formatDate(ts) {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }
 
+async function getRecipientName(openid) {
+  try {
+    const { data } = await db.collection('users')
+      .where({ openid })
+      .field({ name: true })
+      .limit(1)
+      .get();
+    const name = (data[0] && data[0].name || '').trim();
+    if (name) return name;
+  } catch (err) {
+    console.warn('查询提醒接收人姓名失败:', err.message || err.errMsg);
+  }
+  return '任务负责人';
+}
+
 async function sendSubscribeMsg(touser, templateId, data, page) {
   if (!templateId || !touser) return;
   try {
@@ -59,16 +74,21 @@ exports.main = async () => {
             createdAt: now
           }
         });
-        await sendSubscribeMsg(
-          targetOpenId,
-          TEMPLATE_REMINDER,
-          {
-            thing1: { value: task.title.slice(0, 20) },
-            time2: { value: formatDate(task.dueAt) },
-            thing3: { value: '请及时处理您的任务' }
-          },
-          detailPage
-        );
+        if (TEMPLATE_REMINDER && targetOpenId) {
+          const recipientName = await getRecipientName(targetOpenId);
+
+          await sendSubscribeMsg(
+            targetOpenId,
+            TEMPLATE_REMINDER,
+            {
+              thing20: { value: Array.from(task.title).slice(0, 20).join('') },
+              thing29: { value: Array.from(recipientName).slice(0, 20).join('') },
+              time25: { value: formatDate(task.dueAt) },
+              time11: { value: formatDate(now) }
+            },
+            detailPage
+          );
+        }
         remindedCount += 1;
       }
     }
@@ -87,16 +107,20 @@ exports.main = async () => {
           createdAt: now
         }
       });
-      await sendSubscribeMsg(
-        targetOpenId,
-        TEMPLATE_OVERDUE,
-        {
-          thing1: { value: task.title.slice(0, 20) },
-          time2: { value: formatDate(task.dueAt) },
-          thing3: { value: '任务已逾期，请尽快处理' }
-        },
-        detailPage
-      );
+      if (TEMPLATE_OVERDUE && targetOpenId) {
+        const recipientName = await getRecipientName(targetOpenId);
+        await sendSubscribeMsg(
+          targetOpenId,
+          TEMPLATE_OVERDUE,
+          {
+            thing1: { value: Array.from(task.title).slice(0, 20).join('') },
+            thing2: { value: Array.from(recipientName).slice(0, 20).join('') },
+            time3: { value: formatDate(task.dueAt) },
+            phrase12: { value: '已逾期' }
+          },
+          detailPage
+        );
+      }
       overdueCount += 1;
     }
   }

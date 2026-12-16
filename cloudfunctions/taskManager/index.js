@@ -4,11 +4,285 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 const db = cloud.database();
 const _ = db.command;
 
+const INVITE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+function createRandomCode(length = 8) {
+  let code = '';
+  for (let i = 0; i < length; i += 1) {
+    code += INVITE_CHARS[Math.floor(Math.random() * INVITE_CHARS.length)];
+  }
+  return code;
+}
+
+async function generateUniqueInviteCode(existingInvites = []) {
+  const localSet = new Set(existingInvites.map((i) => i.code));
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const code = createRandomCode(8);
+    if (localSet.has(code)) continue;
+    const dup = await db
+      .collection('teams')
+      .where(_.or([{ 'invites.code': code }, { inviteCode: code }]))
+      .limit(1)
+      .get();
+    if (!dup.data.length) return code;
+  }
+  return `TP${String(Date.now()).slice(-6)}`;
+}
+
+function getFirstActiveCode(invites = []) {
+  const active = invites.find((i) => i.status === 'active');
+  return active ? active.code : '';
+}
+
+function isInvalidTempAvatar(url) {
+  if (!url || typeof url !== 'string') return false;
+  return /^(wxfile:\/\/|http:\/\/tmp\/|https:\/\/tmp\/|http:\/\/usr\/|https:\/\/usr\/|http:\/\/127\.0\.0\.1)/i.test(
+    url
+  );
+}
+
+function sanitizeAvatarUrl(url) {
+  if (!url || typeof url !== 'string' || isInvalidTempAvatar(url)) return '';
+  return url;
+}
+
+async function resolveTempAvatarMap(urls = []) {
+  const cloudIds = [...new Set(urls.filter((u) => typeof u === 'string' && u.startsWith('cloud://')))];
+  const map = new Map();
+  if (!cloudIds.length) return map;
+
+  for (let i = 0; i < cloudIds.length; i += 50) {
+    const batch = cloudIds.slice(i, i + 50);
+    try {
+      const res = await cloud.getTempFileURL({ fileList: batch });
+      (res.fileList || []).forEach((item) => {
+        if (item.fileID && item.tempFileURL) {
+          map.set(item.fileID, item.tempFileURL);
+        }
+      });
+    } catch (err) {
+      console.warn('getTempFileURL failed:', err.message);
+    }
+  }
+  return map;
+}
+
+function isTeamAdmin(team, openid) {
+  if (!team || !openid) return false;
+  if (team.creatorId === openid) return true;
+  return (team.members || []).some((m) => m.id === openid && m.role === 'admin');
+}
+
+async function assertTaskAccess(taskId, openid, mode = 'view') {
+  if (!taskId) throw new Error('缺少任务 ID');
+  const taskRes = await db.collection('tasks').doc(taskId).get();
+  const task = taskRes.data;
+  if (!task) throw new Error('任务不存在');
+
+  if (task.scope !== 'team') {
+    if (task.creatorId !== openid && task.assigneeId !== openid) {
+      throw new Error('无权访问或操作该个人任务');
+    }
+    return { task, team: null };
+  }
+
+  const teamRes = await db.collection('teams').doc(task.teamId).get();
+  const team = teamRes.data;
+  if (!team) throw new Error('所属团队不存在');
+
+  const isMember = (team.members || []).some((m) => m.id === openid);
+  if (!isMember) {
+    throw new Error('您不是该团队成员，无权访问此任务');
+  }
+
+  const isAdmin = isTeamAdmin(team, openid);
+  if (mode === 'status') {
+    if (task.assigneeId !== openid && task.creatorId !== openid && !isAdmin) {
+      throw new Error('仅任务负责人、创建者或团队管理员可修改任务状态');
+    }
+  } else if (mode === 'edit') {
+    if (task.creatorId !== openid && !isAdmin) {
+      throw new Error('仅任务创建者或团队管理员可编辑该任务');
+    }
+  } else if (mode === 'delete') {
+    if (task.creatorId !== openid && !isAdmin) {
+      throw new Error('仅任务创建者或团队管理员可删除该团队任务');
+    }
+  }
+
+  return { task, team };
+}
+
+async function withTeamAvatarSources(teams, openid) {
+  // Sign only avatar uploads owned by members of the caller's teams.
+  const allowedFiles = new Set();
+  for (const team of teams) {
+    const members = team.members || [];
+    if (!openid || !members.some((member) => member.id === openid)) continue;
+
+    for (const member of members) {
+      const match = /^cloud:\/\/[^/]+\/avatars\/([\w-]+)_\d+\.[a-z0-9]+$/i.exec(member.avatarUrl || '');
+      if (match && match[1] === member.id) {
+        allowedFiles.add(member.avatarUrl);
+      }
+    }
+  }
+
+  const sources = new Map();
+  const files = [...allowedFiles];
+  for (let offset = 0; offset < files.length; offset += 50) {
+    try {
+      const { fileList } = await cloud.getTempFileURL({ fileList: files.slice(offset, offset + 50) });
+      for (const file of fileList) {
+        if (file.status === 0 && file.tempFileURL) {
+          sources.set(file.fileID, file.tempFileURL);
+        } else {
+          console.warn('团队头像链接获取失败:', file.status, file.errMsg);
+        }
+      }
+    } catch (err) {
+      console.warn('团队头像链接获取失败:', err.message || err.errMsg);
+    }
+  }
+
+  return teams.filter((team) => openid && (team.members || []).some((member) => member.id === openid))
+    .map((team) => ({
+      ...team,
+      id: team._id,
+      members: team.members.map((member) => ({
+        ...member,
+        avatarSrc: /^cloud:\/\//i.test(member.avatarUrl || '') ? sources.get(member.avatarUrl) || '' : member.avatarUrl || ''
+      }))
+    }));
+}
+
+function buildDefaultUser(openid) {
+  const now = Date.now();
+  return {
+    openid,
+    name: '微信用户',
+    role: '任务协作者',
+    avatarUrl: '',
+    avatarText: '微',
+    createdAt: now,
+    updatedAt: now
+  };
+}
+
+function formatUserDoc(doc, openid) {
+  const id = doc.openid || openid;
+  const name = (doc.name || '微信用户').trim() || '微信用户';
+  return {
+    id,
+    openid: id,
+    name,
+    role: doc.role || '任务协作者',
+    avatarUrl: doc.avatarUrl || '',
+    avatarText: doc.avatarText || name.slice(0, 1)
+  };
+}
+
+async function getOrCreateUser(openid) {
+  const res = await db
+    .collection('users')
+    .where({ openid })
+    .limit(1)
+    .get();
+
+  if (res.data.length > 0) {
+    return formatUserDoc(res.data[0], openid);
+  }
+
+  const newUser = buildDefaultUser(openid);
+  await db.collection('users').add({ data: newUser });
+  return formatUserDoc(newUser, openid);
+}
+
 exports.main = async (event) => {
   const { OPENID } = cloud.getWXContext();
   const { action, payload = {} } = event;
 
   switch (action) {
+    case 'login':
+    case 'getProfile': {
+      const user = await getOrCreateUser(OPENID);
+      const safeAvatar = sanitizeAvatarUrl(user.avatarUrl);
+      const urlMap = await resolveTempAvatarMap([safeAvatar]);
+      return {
+        user: {
+          ...user,
+          avatarUrl: urlMap.get(safeAvatar) || safeAvatar
+        }
+      };
+    }
+
+    case 'updateProfile': {
+      const current = await getOrCreateUser(OPENID);
+      const nextName =
+        typeof payload.name === 'string' && payload.name.trim()
+          ? payload.name.trim().slice(0, 24)
+          : current.name;
+      const nextRole =
+        typeof payload.role === 'string'
+          ? payload.role.trim().slice(0, 30) || '任务协作者'
+          : current.role;
+      const incomingAvatar =
+        typeof payload.avatarUrl === 'string' ? sanitizeAvatarUrl(payload.avatarUrl) : '';
+      const nextAvatarUrl =
+        typeof payload.avatarUrl === 'string'
+          ? (incomingAvatar || (payload.avatarUrl === '' ? '' : sanitizeAvatarUrl(current.avatarUrl)))
+          : sanitizeAvatarUrl(current.avatarUrl);
+      const nextAvatarText = nextName.slice(0, 1);
+      const now = Date.now();
+
+      await db
+        .collection('users')
+        .where({ openid: OPENID })
+        .update({
+          data: {
+            name: nextName,
+            role: nextRole,
+            avatarUrl: nextAvatarUrl,
+            avatarText: nextAvatarText,
+            updatedAt: now
+          }
+        });
+
+      // 同步更新用户所在团队中的成员昵称与头像
+      const teamsRes = await db
+        .collection('teams')
+        .where({ 'members.id': OPENID })
+        .get();
+
+      for (const team of teamsRes.data) {
+        const nextMembers = (team.members || []).map((member) =>
+          member.id === OPENID
+            ? {
+                ...member,
+                name: nextName,
+                avatarUrl: nextAvatarUrl,
+                avatarText: nextAvatarText
+              }
+            : member
+        );
+        await db.collection('teams').doc(team._id).update({
+          data: { members: nextMembers }
+        });
+      }
+
+      const urlMap = await resolveTempAvatarMap([nextAvatarUrl]);
+      return {
+        user: {
+          id: OPENID,
+          openid: OPENID,
+          name: nextName,
+          role: nextRole,
+          avatarUrl: urlMap.get(nextAvatarUrl) || nextAvatarUrl,
+          avatarText: nextAvatarText
+        }
+      };
+    }
+
     case 'listTasks': {
       const teamsRes = await db
         .collection('teams')
@@ -16,14 +290,17 @@ exports.main = async (event) => {
         .get();
       const teamIds = teamsRes.data.map((t) => t._id);
 
+      const taskCondition =
+        teamIds.length > 0
+          ? _.or([
+              { scope: 'personal', creatorId: OPENID },
+              { scope: 'team', teamId: _.in(teamIds) }
+            ])
+          : { scope: 'personal', creatorId: OPENID };
+
       const tasksRes = await db
         .collection('tasks')
-        .where(
-          _.or([
-            { scope: 'personal', creatorId: OPENID },
-            { scope: 'team', teamId: _.in(teamIds) }
-          ])
-        )
+        .where(taskCondition)
         .limit(200)
         .get();
 
@@ -34,30 +311,41 @@ exports.main = async (event) => {
     }
 
     case 'getTask': {
-      const taskRes = await db.collection('tasks').doc(payload.id).get();
+      const { task } = await assertTaskAccess(payload.id, OPENID);
       const teamsRes = await db.collection('teams').where({ 'members.id': OPENID }).get();
       return {
-        task: taskRes.data ? { ...taskRes.data, id: taskRes.data._id } : null,
+        task: { ...task, id: task._id },
         teams: teamsRes.data.map((t) => ({ ...t, id: t._id }))
       };
     }
 
     case 'saveTask': {
       const now = Date.now();
+      const user = await getOrCreateUser(OPENID);
+      const scope = payload.scope || 'personal';
+      const resolvedAssigneeId =
+        scope === 'team' ? payload.assigneeId || OPENID : OPENID;
+
       if (payload.id) {
+        const { task: existing } = await assertTaskAccess(payload.id, OPENID, 'edit');
+        const dueChanged =
+          !existing ||
+          existing.dueAt !== payload.dueAt ||
+          existing.remindMinutes !== payload.remindMinutes;
+
         await db.collection('tasks').doc(payload.id).update({
           data: {
             title: payload.title,
             description: payload.description || '',
-            scope: payload.scope,
-            teamId: payload.teamId || '',
-            assigneeId: payload.assigneeId || OPENID,
+            scope,
+            teamId: scope === 'team' ? payload.teamId || '' : '',
+            assigneeId: resolvedAssigneeId,
             priority: payload.priority,
             dueAt: payload.dueAt,
             remindMinutes: payload.remindMinutes,
             overdueRemind: payload.overdueRemind,
-            reminded: false,
-            overdueNotified: false,
+            reminded: dueChanged ? false : existing.reminded,
+            overdueNotified: dueChanged ? false : existing.overdueNotified,
             updatedAt: now
           }
         });
@@ -68,10 +356,11 @@ exports.main = async (event) => {
         data: {
           title: payload.title,
           description: payload.description || '',
-          scope: payload.scope || 'personal',
-          teamId: payload.teamId || '',
-          assigneeId: payload.assigneeId || OPENID,
+          scope,
+          teamId: scope === 'team' ? payload.teamId || '' : '',
+          assigneeId: resolvedAssigneeId,
           creatorId: OPENID,
+          creatorName: user.name,
           priority: payload.priority || 'medium',
           status: 'todo',
           dueAt: payload.dueAt,
@@ -84,10 +373,25 @@ exports.main = async (event) => {
           updatedAt: now
         }
       });
+
+      if (scope === 'team' && resolvedAssigneeId && resolvedAssigneeId !== OPENID) {
+        await db.collection('notifications').add({
+          data: {
+            userId: resolvedAssigneeId,
+            type: 'team',
+            title: '收到新的团队任务指派',
+            content: `${user.name} 在团队中指派给你：${payload.title}`,
+            taskId: addRes._id,
+            read: false,
+            createdAt: now
+          }
+        });
+      }
       return { id: addRes._id };
     }
 
     case 'updateStatus': {
+      await assertTaskAccess(payload.id, OPENID, 'status');
       await db.collection('tasks').doc(payload.id).update({
         data: {
           status: payload.status,
@@ -98,21 +402,56 @@ exports.main = async (event) => {
     }
 
     case 'addComment': {
+      const { task, team } = await assertTaskAccess(payload.id, OPENID, 'view');
+      const user = await getOrCreateUser(OPENID);
+      const now = Date.now();
+      const rawMentions = Array.isArray(payload.mentions) ? payload.mentions : [];
+      const memberIdSet = new Set(((team && team.members) || []).map((m) => m.id));
+      const seenIds = new Set();
+      const cleanMentions = [];
+
+      rawMentions.forEach((m) => {
+        if (m && m.id && !seenIds.has(m.id) && (task.scope !== 'team' || memberIdSet.has(m.id))) {
+          seenIds.add(m.id);
+          cleanMentions.push({ id: m.id, name: m.name || '成员' });
+        }
+      });
+
       await db.collection('tasks').doc(payload.id).update({
         data: {
           comments: _.push({
-            id: `c_${Date.now()}`,
-            authorName: payload.authorName || '成员',
+            id: `c_${now}`,
+            authorId: OPENID,
+            authorName: user.name,
             content: payload.content,
-            createdAt: Date.now()
+            mentions: cleanMentions,
+            createdAt: now
           }),
-          updatedAt: Date.now()
+          updatedAt: now
         }
       });
+
+      if (task.scope === 'team' && cleanMentions.length > 0) {
+        for (const m of cleanMentions) {
+          if (m.id === OPENID) continue;
+          await db.collection('notifications').add({
+            data: {
+              userId: m.id,
+              type: 'team',
+              title: `${user.name} 在任务中 @ 了你`,
+              content: `「${task.title}」：${String(payload.content || '').slice(0, 60)}`,
+              taskId: task._id,
+              read: false,
+              createdAt: now
+            }
+          });
+        }
+      }
       return { ok: true };
     }
 
     case 'deleteTask': {
+      await assertTaskAccess(payload.id, OPENID, 'delete');
       await db.collection('tasks').doc(payload.id).remove();
       return { ok: true };
     }
@@ -120,50 +459,328 @@ exports.main = async (event) => {
     case 'listTeams': {
       const teamsRes = await db.collection('teams').where({ 'members.id': OPENID }).get();
       const teamIds = teamsRes.data.map((t) => t._id);
-      const tasksRes = await db
-        .collection('tasks')
-        .where({ scope: 'team', teamId: _.in(teamIds) })
-        .get();
+      const memberIds = [
+        ...new Set(
+          teamsRes.data.flatMap((t) => (t.members || []).map((m) => m.id).filter(Boolean))
+        )
+      ];
+
+      let userMap = new Map();
+      if (memberIds.length > 0) {
+        const usersRes = await db
+          .collection('users')
+          .where({ openid: _.in(memberIds) })
+          .limit(200)
+          .get();
+        usersRes.data.forEach((u) => {
+          userMap.set(u.openid, u);
+        });
+      }
+
+      const rawAvatars = [];
+      const hydratedTeams = teamsRes.data.map((t) => {
+        const members = (t.members || []).map((m) => {
+          const u = userMap.get(m.id);
+          const name = (u && u.name) || m.name || '成员';
+          const avatarUrl = sanitizeAvatarUrl((u && u.avatarUrl) || m.avatarUrl || '');
+          if (avatarUrl) rawAvatars.push(avatarUrl);
+          return {
+            ...m,
+            name,
+            avatarText: (u && u.avatarText) || m.avatarText || name.slice(0, 1),
+            avatarUrl
+          };
+        });
+        return { ...t, id: t._id, members };
+      });
+
+      const urlMap = await resolveTempAvatarMap(rawAvatars);
+      const teams = hydratedTeams.map((t) => ({
+        ...t,
+        members: t.members.map((m) => ({
+          ...m,
+          avatarUrl: urlMap.get(m.avatarUrl) || m.avatarUrl
+        }))
+      }));
+
+      let tasks = [];
+      if (teamIds.length > 0) {
+        const tasksRes = await db
+          .collection('tasks')
+          .where({ scope: 'team', teamId: _.in(teamIds) })
+          .get();
+        tasks = tasksRes.data.map((t) => ({ ...t, id: t._id }));
+      }
       return {
-        teams: teamsRes.data.map((t) => ({ ...t, id: t._id })),
-        tasks: tasksRes.data.map((t) => ({ ...t, id: t._id }))
+        teams,
+        tasks
       };
     }
 
     case 'createTeam': {
       const now = Date.now();
-      const inviteCode = `TM${String(now).slice(-4)}`;
+      const user = await getOrCreateUser(OPENID);
+      const inviteCode = await generateUniqueInviteCode();
+      const firstInvite = {
+        code: inviteCode,
+        status: 'active',
+        createdBy: OPENID,
+        createdByName: user.name,
+        createdAt: now
+      };
       const res = await db.collection('teams').add({
         data: {
           name: payload.name,
-          description: payload.description || '',
+          description: payload.description || '高效协作，准时交付',
           inviteCode,
+          invites: [firstInvite],
+          inviteVersion: 1,
+          creatorId: OPENID,
+          creatorName: user.name,
           createdAt: now,
           members: [
-            { id: OPENID, name: '创建者', role: 'admin', roleLabel: '管理员', avatarText: '管' }
+            {
+              id: OPENID,
+              name: user.name,
+              role: 'admin',
+              roleLabel: '管理员',
+              avatarUrl: user.avatarUrl || '',
+              avatarText: user.avatarText
+            }
           ]
         }
       });
-      return { id: res._id, inviteCode };
+      return { id: res._id, inviteCode, invite: firstInvite };
+    }
+
+    case 'createInvite': {
+      const teamRes = await db.collection('teams').doc(payload.teamId).get();
+      const team = teamRes.data;
+      if (!team) throw new Error('团队不存在');
+      if (!isTeamAdmin(team, OPENID)) {
+        throw new Error('仅团队创建者或管理员可生成邀请码');
+      }
+
+      const currentInvites = Array.isArray(team.invites) ? [...team.invites] : [];
+      const activeCount = currentInvites.filter((i) => i.status === 'active').length;
+      if (activeCount >= 10) {
+        throw new Error('待使用邀请码已达上限（10个），请先使用或作废旧邀请码');
+      }
+
+      const user = await getOrCreateUser(OPENID);
+      const code = await generateUniqueInviteCode(currentInvites);
+      const newInvite = {
+        code,
+        status: 'active',
+        createdBy: OPENID,
+        createdByName: user.name,
+        createdAt: Date.now()
+      };
+      const nextInvites = [newInvite, ...currentInvites];
+      const nextActiveCode = getFirstActiveCode(nextInvites);
+
+      await db.collection('teams').doc(team._id).update({
+        data: {
+          invites: nextInvites,
+          inviteCode: nextActiveCode,
+          inviteVersion: (team.inviteVersion || 0) + 1
+        }
+      });
+
+      return { invite: newInvite, inviteCode: nextActiveCode };
+    }
+
+    case 'revokeInvite': {
+      const teamRes = await db.collection('teams').doc(payload.teamId).get();
+      const team = teamRes.data;
+      if (!team) throw new Error('团队不存在');
+      if (!isTeamAdmin(team, OPENID)) {
+        throw new Error('仅团队创建者或管理员可作废邀请码');
+      }
+
+      const code = (payload.code || '').trim().toUpperCase();
+      const currentInvites = Array.isArray(team.invites) ? team.invites : [];
+      const nextInvites = currentInvites.filter(
+        (i) => !(i.code === code && i.status === 'active')
+      );
+      const nextActiveCode = getFirstActiveCode(nextInvites);
+
+      await db.collection('teams').doc(team._id).update({
+        data: {
+          invites: nextInvites,
+          inviteCode: nextActiveCode,
+          inviteVersion: (team.inviteVersion || 0) + 1
+        }
+      });
+
+      return { ok: true, inviteCode: nextActiveCode };
     }
 
     case 'joinTeam': {
       const code = (payload.inviteCode || '').trim().toUpperCase();
-      const found = await db.collection('teams').where({ inviteCode: code }).get();
-      if (!found.data.length) throw new Error('邀请码无效');
+      if (!code) throw new Error('请输入团队邀请码');
+
+      const found = await db
+        .collection('teams')
+        .where(_.or([{ 'invites.code': code }, { inviteCode: code }]))
+        .limit(1)
+        .get();
+
+      if (!found.data.length) throw new Error('未找到对应邀请码，请核对后重试');
       const team = found.data[0];
-      await db.collection('teams').doc(team._id).update({
-        data: {
-          members: _.push({
-            id: OPENID,
-            name: '新成员',
-            role: 'member',
-            roleLabel: '成员',
-            avatarText: '员'
-          })
+
+      const alreadyIn = (team.members || []).some((m) => m.id === OPENID);
+      if (alreadyIn) {
+        throw new Error('您已在该团队中');
+      }
+
+      const now = Date.now();
+      const user = await getOrCreateUser(OPENID);
+      let nextInvites = Array.isArray(team.invites) ? [...team.invites] : null;
+
+      if (nextInvites) {
+        const inviteIdx = nextInvites.findIndex((i) => i.code === code);
+        if (inviteIdx === -1) {
+          throw new Error('邀请码无效或已失效');
         }
-      });
+        if (nextInvites[inviteIdx].status !== 'active') {
+          throw new Error('该邀请码已被使用，请向团队管理员获取新邀请码');
+        }
+        nextInvites[inviteIdx] = {
+          ...nextInvites[inviteIdx],
+          status: 'used',
+          usedBy: OPENID,
+          usedByName: user.name,
+          usedAt: now
+        };
+      } else {
+        // 兼容旧版未启用 invites 数组的团队：首次使用后即标记为已使用
+        if (team.inviteCode !== code) {
+          throw new Error('邀请码无效或已被使用');
+        }
+        nextInvites = [
+          {
+            code,
+            status: 'used',
+            createdBy: team.creatorId || '',
+            createdByName: team.creatorName || '管理员',
+            createdAt: team.createdAt || now,
+            usedBy: OPENID,
+            usedByName: user.name,
+            usedAt: now
+          }
+        ];
+      }
+
+      const nextMembers = [
+        ...(team.members || []),
+        {
+          id: OPENID,
+          name: user.name,
+          role: 'member',
+          roleLabel: '成员',
+          avatarUrl: user.avatarUrl || '',
+          avatarText: user.avatarText
+        }
+      ];
+      const nextActiveCode = getFirstActiveCode(nextInvites);
+      const casCondition =
+        team.inviteVersion !== undefined
+          ? { _id: team._id, inviteVersion: team.inviteVersion }
+          : { _id: team._id, inviteVersion: _.exists(false) };
+
+      const updateRes = await db
+        .collection('teams')
+        .where(casCondition)
+        .update({
+          data: {
+            members: nextMembers,
+            invites: nextInvites,
+            inviteCode: nextActiveCode,
+            inviteVersion: (team.inviteVersion || 0) + 1
+          }
+        });
+
+      if (!updateRes.stats || updateRes.stats.updated === 0) {
+        throw new Error('该邀请码已被他人抢先使用，请重新获取');
+      }
+
       return { id: team._id };
+    }
+
+    case 'deleteTeam': {
+      const teamRes = await db.collection('teams').doc(payload.teamId).get();
+      const team = teamRes.data;
+      if (!team) throw new Error('团队不存在');
+      if (!isTeamAdmin(team, OPENID)) {
+        throw new Error('仅团队创建者或管理员可删除团队');
+      }
+
+      await db.collection('tasks').where({ scope: 'team', teamId: team._id }).remove();
+      await db.collection('teams').doc(team._id).remove();
+      return { ok: true };
+    }
+
+    case 'leaveTeam': {
+      const teamRes = await db.collection('teams').doc(payload.teamId).get();
+      const team = teamRes.data;
+      if (!team) throw new Error('团队不存在');
+      if (team.creatorId === OPENID) {
+        throw new Error('团队创建者不可退出，请使用解散团队');
+      }
+      const isMember = (team.members || []).some((m) => m.id === OPENID);
+      if (!isMember) throw new Error('您不在该团队中');
+
+      const nextMembers = (team.members || []).filter((m) => m.id !== OPENID);
+      await db.collection('teams').doc(team._id).update({
+        data: { members: nextMembers }
+      });
+
+      if (team.creatorId) {
+        await db
+          .collection('tasks')
+          .where({
+            scope: 'team',
+            teamId: team._id,
+            assigneeId: OPENID,
+            status: _.neq('done')
+          })
+          .update({
+            data: { assigneeId: team.creatorId, updatedAt: Date.now() }
+          });
+      }
+
+      return { ok: true };
+    }
+
+    case 'listNotifications': {
+      const res = await db
+        .collection('notifications')
+        .where({ userId: OPENID })
+        .orderBy('createdAt', 'desc')
+        .limit(100)
+        .get();
+      return {
+        notifications: res.data.map((n) => ({ ...n, id: n._id }))
+      };
+    }
+
+    case 'markNotificationRead': {
+      if (payload.id) {
+        await db
+          .collection('notifications')
+          .where({ _id: payload.id, userId: OPENID })
+          .update({ data: { read: true } });
+      }
+      return { ok: true };
+    }
+
+    case 'markAllNotificationsRead': {
+      await db
+        .collection('notifications')
+        .where({ userId: OPENID, read: false })
+        .update({ data: { read: true } });
+      return { ok: true };
     }
 
     default:

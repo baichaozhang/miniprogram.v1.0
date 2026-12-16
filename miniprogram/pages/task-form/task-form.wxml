@@ -111,7 +111,7 @@
         <view class="picker-label">⚠️ 逾期自动提醒</view>
         <view class="picker-sub">超过截止时间未完成时自动推送提醒</view>
       </view>
-      <switch checked="{{overdueRemind}}" color="#2563EB" bindchange="onOverdueSwitch" />
+      <switch checked="{{overdueRemind}}" color="#3A9D70" bindchange="onOverdueSwitch" />
     </view>
   </view>
 

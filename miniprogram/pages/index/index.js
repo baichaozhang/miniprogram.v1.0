@@ -1,9 +1,10 @@
 const taskService = require('../../services/taskService');
 const reminderService = require('../../services/reminderService');
+const userService = require('../../services/userService');
 
 Page({
   data: {
-    userName: '林深',
+    userName: '微信用户',
     activeTab: 'all',
     keyword: '',
     tabs: [
@@ -23,10 +24,18 @@ Page({
     loading: false
   },
 
-  onShow() {
+  async onShow() {
     const app = getApp();
-    if (app.globalData.currentUser) {
-      this.setData({ userName: app.globalData.currentUser.name });
+    try {
+      const user = await userService.ensureUser();
+      if (user && user.name) {
+        this.setData({ userName: user.name });
+      }
+    } catch (err) {
+      const cached = userService.getCurrentUser();
+      if (cached && cached.name) {
+        this.setData({ userName: cached.name });
+      }
     }
     reminderService.scanAndNotifyLocal();
     app.refreshReminderBadge();
@@ -52,6 +61,9 @@ Page({
         })
       ]);
       this.setData({ stats, tasks });
+    } catch (err) {
+      console.error('加载任务失败:', err);
+      wx.showToast({ title: '数据加载失败，请检查云环境配置', icon: 'none' });
     } finally {
       this.setData({ loading: false });
     }
@@ -84,10 +96,18 @@ Page({
   },
 
   async onToggleDone(e) {
-    const id = e.currentTarget.dataset.id;
-    await taskService.toggleTaskDone(id);
-    getApp().refreshReminderBadge();
-    this.loadData();
+    const { id, allowed } = e.currentTarget.dataset;
+    if (allowed === false) {
+      wx.showToast({ title: '仅负责人、创建者或管理员可修改状态', icon: 'none' });
+      return;
+    }
+    try {
+      await taskService.toggleTaskDone(id);
+      getApp().refreshReminderBadge();
+      this.loadData();
+    } catch (err) {
+      wx.showToast({ title: err.message || '操作失败', icon: 'none' });
+    }
   },
 
   onGoDetail(e) {

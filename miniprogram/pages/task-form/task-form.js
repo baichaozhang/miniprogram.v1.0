@@ -1,5 +1,6 @@
 const taskService = require('../../services/taskService');
 const reminderService = require('../../services/reminderService');
+const userService = require('../../services/userService');
 const { formatDateInput, formatTimeInput, combineDateTime } = require('../../utils/date');
 
 Page({
@@ -22,6 +23,7 @@ Page({
   },
 
   async onLoad(options) {
+    await userService.ensureUser().catch(() => null);
     const teams = await taskService.listTeams();
     const defaultDue = Date.now() + 2 * 3600 * 1000;
 
@@ -152,6 +154,8 @@ Page({
 
     this.setData({ submitting: true });
     try {
+      const currentUser = await userService.ensureUser().catch(() => userService.getCurrentUser());
+
       // 若开启了提醒，顺便请求微信订阅消息授权
       if (selectedReminder.minutes >= 0 || this.data.overdueRemind) {
         await reminderService.requestSubscribe();
@@ -163,7 +167,10 @@ Page({
         description: this.data.description.trim(),
         scope: this.data.scope,
         teamId: this.data.scope === 'team' && selectedTeam ? selectedTeam.id : '',
-        assigneeId: this.data.scope === 'team' && selectedMember ? selectedMember.id : 'u_me',
+        assigneeId:
+          this.data.scope === 'team' && selectedMember
+            ? selectedMember.id
+            : (currentUser && currentUser.id) || '',
         priority: this.data.priority,
         dueAt,
         remindMinutes: selectedReminder.minutes,
@@ -176,6 +183,9 @@ Page({
       setTimeout(() => {
         wx.navigateBack();
       }, 450);
+    } catch (err) {
+      console.error('保存任务失败:', err);
+      wx.showToast({ title: err.message || '保存失败，请重试', icon: 'none' });
     } finally {
       this.setData({ submitting: false });
     }

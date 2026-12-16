@@ -13,6 +13,11 @@
   font-weight: 600;
 }
 
+.copy-code-muted {
+  color: #94A3B8;
+  background-color: #F1F5F9;
+}
+
 .team-desc {
   font-size: 26rpx;
   color: #64748B;
@@ -43,7 +48,7 @@
   width: 68rpx;
   height: 68rpx;
   border-radius: 50%;
-  background-color: #2563EB;
+  background-color: #3A9D70;
   color: #FFFFFF;
   font-size: 28rpx;
   font-weight: 600;
@@ -51,6 +56,14 @@
   align-items: center;
   justify-content: center;
   margin-bottom: 8rpx;
+}
+
+.member-avatar-img {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 50%;
+  margin-bottom: 8rpx;
+  background-color: #E2E8F0;
 }
 
 .member-name {
@@ -76,7 +89,7 @@
 
 .new-task-link {
   font-size: 26rpx;
-  color: #2563EB;
+  color: #3A9D70;
   font-weight: 600;
 }
 
@@ -104,6 +117,10 @@
 .checkbox-checked {
   background-color: #10B981;
   border-color: #10B981;
+}
+
+.checkbox-disabled {
+  opacity: 0.4;
 }
 
 .check-mark {
@@ -138,4 +155,143 @@
 
 .assignee {
   color: #64748B;
+}
+
+.invite-card {
+  padding: 24rpx 28rpx;
+}
+
+.invite-header {
+  margin-bottom: 18rpx;
+}
+
+.invite-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.invite-sub {
+  font-size: 22rpx;
+  color: #64748B;
+  margin-top: 4rpx;
+}
+
+.gen-invite-btn {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #FFFFFF;
+  background-color: #3A9D70;
+  padding: 12rpx 22rpx;
+  border-radius: 999rpx;
+}
+
+.invite-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.invite-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: #F8FAFC;
+  border: 2rpx solid #E2E8F0;
+  border-radius: 14rpx;
+  padding: 16rpx 20rpx;
+}
+
+.invite-left {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.invite-code-text {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #0F172A;
+  letter-spacing: 2rpx;
+}
+
+.invite-actions {
+  gap: 18rpx;
+}
+
+.invite-op-copy {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #3A9D70;
+}
+
+.invite-op-revoke {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #DC2626;
+}
+
+.invite-empty {
+  font-size: 24rpx;
+  color: #94A3B8;
+  text-align: center;
+  padding: 18rpx 0;
+}
+
+.used-invites-wrap {
+  margin-top: 20rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid #F1F5F9;
+}
+
+.used-invites-title {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #94A3B8;
+  margin-bottom: 10rpx;
+}
+
+.used-invite-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 22rpx;
+  color: #64748B;
+  padding: 6rpx 0;
+}
+
+.used-code {
+  font-weight: 600;
+  color: #94A3B8;
+  text-decoration: line-through;
+}
+
+.used-meta {
+  color: #94A3B8;
+}
+
+.team-bottom-action {
+  margin-top: 32rpx;
+}
+
+button.btn-danger-team:not([size='mini']),
+.btn-danger-team {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 84rpx;
+  line-height: 1;
+  padding: 0 24rpx;
+  margin: 0;
+  background-color: #FEF2F2;
+  color: #DC2626;
+  border: 2rpx solid #FECACA;
+  border-radius: 16rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+}
+
+.btn-danger-team::after {
+  border: none;
 }

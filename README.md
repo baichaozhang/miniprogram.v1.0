@@ -36,7 +36,7 @@
 
 1. 在 `project.config.json` 中将 `appid` 替换为您的真实小程序 AppID。
 2. 在微信开发者工具中开通「云开发」，创建云环境并获取环境 ID。
-3. 在云开发控制台创建以下 3 个数据库集合：`tasks`、`teams`、`notifications`。
+3. 在云开发控制台创建以下 4 个数据库集合：`users`、`tasks`、`teams`、`notifications`。
 4. 右键 `cloudfunctions/taskManager` 和 `cloudfunctions/checkReminders`，分别选择「上传并部署：云端安装依赖」（`checkReminders` 会自动启用每 5 分钟执行一次的定时触发器）。
 5. 在微信公众平台申请「任务到期提醒」「任务逾期提醒」订阅消息模板，并在 `miniprogram/config/env.js` 中：
    - 将 `useCloud` 设为 `true`

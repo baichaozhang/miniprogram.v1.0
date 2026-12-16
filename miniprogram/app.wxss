@@ -2,7 +2,7 @@
  * 全局样式系统 - 简洁现代的任务管理视觉规范
  */
 page {
-  background-color: #F5F7FA;
+  background-color: #F5FAF7;
   color: #1E293B;
   font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica,
     'PingFang SC', 'Microsoft YaHei', sans-serif;
@@ -44,6 +44,7 @@ view, text, input, textarea, button {
 .badge {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   padding: 4rpx 14rpx;
   border-radius: 999rpx;
   font-size: 22rpx;
@@ -52,8 +53,8 @@ view, text, input, textarea, button {
 }
 
 .badge-primary {
-  background-color: #EFF6FF;
-  color: #2563EB;
+  background-color: #E5F5EC;
+  color: #3A9D70;
 }
 
 .badge-team {
@@ -81,14 +82,21 @@ view, text, input, textarea, button {
   color: #64748B;
 }
 
+button.btn-primary:not([size='mini']),
 .btn-primary {
-  background-color: #2563EB;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  background-color: #3A9D70;
   color: #FFFFFF;
   border-radius: 16rpx;
   font-size: 30rpx;
   font-weight: 600;
   height: 88rpx;
-  line-height: 88rpx;
+  line-height: 1;
+  padding: 0 24rpx;
+  margin: 0;
   text-align: center;
   border: none;
 }
@@ -97,15 +105,22 @@ view, text, input, textarea, button {
   border: none;
 }
 
+button.btn-outline:not([size='mini']),
 .btn-outline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
   background-color: #FFFFFF;
-  color: #2563EB;
-  border: 2rpx solid #2563EB;
+  color: #3A9D70;
+  border: 2rpx solid #3A9D70;
   border-radius: 16rpx;
   font-size: 28rpx;
   font-weight: 500;
-  height: 80rpx;
-  line-height: 76rpx;
+  height: 84rpx;
+  line-height: 1;
+  padding: 0 24rpx;
+  margin: 0;
   text-align: center;
 }
 

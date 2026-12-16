@@ -10,13 +10,13 @@
   "window": {
     "backgroundTextStyle": "dark",
     "navigationBarBackgroundColor": "#FFFFFF",
-    "navigationBarTitleText": "任务脉搏",
+    "navigationBarTitleText": "任务总览",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#F5F7FA"
+    "backgroundColor": "#F5FAF7"
   },
   "tabBar": {
     "color": "#8E95A5",
-    "selectedColor": "#2563EB",
+    "selectedColor": "#3A9D70",
     "backgroundColor": "#FFFFFF",
     "borderStyle": "black",
     "list": [

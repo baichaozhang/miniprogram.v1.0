@@ -78,8 +78,9 @@
     >
       <view class="task-main">
         <view
-          class="checkbox {{item.status === 'done' ? 'checkbox-checked' : ''}}"
+          class="checkbox {{item.status === 'done' ? 'checkbox-checked' : ''}} {{!item.canUpdateStatus ? 'checkbox-disabled' : ''}}"
           data-id="{{item.id}}"
+          data-allowed="{{item.canUpdateStatus}}"
           catchtap="onToggleDone"
         >
           <text wx:if="{{item.status === 'done'}}" class="check-mark">✓</text>
@@ -93,9 +94,7 @@
           </view>
 
           <view class="task-badges">
-            <text class="badge {{item.scope === 'team' ? 'badge-team' : 'badge-primary'}}">
-              {{item.teamName}}
-            </text>
+            <text class="badge {{item.scope === 'team' ? 'badge-team' : 'badge-primary'}}">{{item.teamName}}</text>
             <text class="badge {{item.priorityClass}}">{{item.priorityShort}}优</text>
             <text class="badge {{item.statusClass}}">{{item.statusLabel}}</text>
           </view>

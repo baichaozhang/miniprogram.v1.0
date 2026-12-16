@@ -1,15 +1,17 @@
 <view class="container">
   <!-- 用户与模式卡片 -->
   <view class="card profile-card">
-    <view class="row">
-      <view class="avatar-lg">{{user.avatarText || '林'}}</view>
+    <view class="row" bindtap="onOpenProfileModal">
+      <image wx:if="{{avatarSrc}}" class="avatar-lg-img" src="{{avatarSrc}}" mode="aspectFill" binderror="onAvatarError" data-src="{{avatarSrc}}" />
+      <view wx:else class="avatar-lg">{{user.avatarText || '微'}}</view>
       <view class="user-info">
-        <view class="user-name">{{user.name}}</view>
-        <view class="user-role">{{user.role}}</view>
+        <view class="row">
+          <view class="user-name">{{user.name || '微信用户'}}</view>
+          <text class="edit-profile-tag">编辑资料</text>
+        </view>
+        <view class="user-role">{{user.role || '任务协作者'}}</view>
       </view>
-      <text class="badge {{useCloud ? 'badge-success' : 'badge-primary'}}">
-        {{useCloud ? '云开发模式' : '本地演示模式'}}
-      </text>
+      <text class="badge {{useCloud ? 'badge-success' : 'badge-primary'}}">{{useCloud ? '微信云已连接' : '本地演示模式'}}</text>
     </view>
 
     <view class="quick-tools">
@@ -36,9 +38,7 @@
       <view class="row-between notif-top">
         <view class="row">
           <span class="unread-dot" wx:if="{{!item.read}}"></span>
-          <text class="badge {{item.type === 'overdue' ? 'badge-danger' : item.type === 'reminder' ? 'badge-warning' : 'badge-team'}}">
-            {{item.typeLabel}}
-          </text>
+          <text class="badge {{item.type === 'overdue' ? 'badge-danger' : item.type === 'reminder' ? 'badge-warning' : 'badge-team'}}">{{item.typeLabel}}</text>
           <text class="notif-title">{{item.title}}</text>
         </view>
         <text class="notif-time">{{item.timeText}}</text>
@@ -56,5 +56,44 @@
   <!-- 底部演示重置 -->
   <view class="reset-wrap" wx:if="{{!useCloud}}">
     <button class="btn-outline" bindtap="onResetDemoData">重置本地演示数据</button>
+  </view>
+
+  <!-- 编辑微信资料弹窗 -->
+  <view class="modal-mask" wx:if="{{showProfileModal}}" bindtap="onCloseProfileModal">
+    <view class="modal-box" catchtap="true">
+      <view class="modal-title">完善微信资料</view>
+      <view class="avatar-picker-wrap">
+        <button class="avatar-choose-btn" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
+          <image wx:if="{{editAvatarSrc}}" class="avatar-preview-img" src="{{editAvatarSrc}}" mode="aspectFill" binderror="onEditAvatarError" data-src="{{editAvatarSrc}}" />
+          <view wx:else class="avatar-lg avatar-preview">{{editAvatarText}}</view>
+          <text class="avatar-choose-tip">点击选择微信头像</text>
+        </button>
+      </view>
+
+      <view class="modal-field-label">微信昵称</view>
+      <input
+        type="nickname"
+        class="modal-input"
+        placeholder="点击输入或选用微信昵称"
+        value="{{editName}}"
+        bindinput="onEditNameInput"
+        bindchange="onEditNameInput"
+        maxlength="24"
+      />
+
+      <view class="modal-field-label">职责/备注（选填）</view>
+      <input
+        class="modal-input"
+        placeholder="例如：产品研发、团队管理员"
+        value="{{editRole}}"
+        bindinput="onEditRoleInput"
+        maxlength="30"
+      />
+
+      <view class="modal-btns">
+        <button class="btn-outline modal-btn" bindtap="onCloseProfileModal">取消</button>
+        <button class="btn-primary modal-btn" loading="{{savingProfile}}" bindtap="onSaveProfile">保存</button>
+      </view>
+    </view>
   </view>
 </view>

@@ -1,6 +1,7 @@
 const env = require('./config/env');
 const storage = require('./services/storage');
 const reminderService = require('./services/reminderService');
+const userService = require('./services/userService');
 
 App({
   globalData: {
@@ -18,6 +19,9 @@ App({
           env: env.cloudEnvId,
           traceUser: true
         });
+        userService.ensureUser().catch((err) => {
+          console.error('微信登录用户信息初始化失败:', err);
+        });
       }
     } else {
       // 本地 Mock 模式：初始化示例数据（仅首次启动）
@@ -32,6 +36,12 @@ App({
     // 每次切回前台时扫描即将到期与已逾期任务
     reminderService.scanAndNotifyLocal();
     this.refreshReminderBadge();
+    if (env.useCloud) {
+      reminderService
+        .listNotifications()
+        .then(() => this.refreshReminderBadge())
+        .catch(() => {});
+    }
   },
 
   refreshReminderBadge() {

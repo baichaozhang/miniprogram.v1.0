@@ -73,21 +73,57 @@ function scanAndNotifyLocal() {
   return { newAlerts };
 }
 
-function listNotifications() {
+async function listNotifications() {
+  if (env.useCloud) {
+    const res = await wx.cloud.callFunction({
+      name: 'taskManager',
+      data: { action: 'listNotifications' }
+    });
+    const list = (res && res.result && res.result.notifications) || [];
+    storage.saveNotifications(list);
+    return list;
+  }
   return storage.getNotifications();
 }
 
-function markAsRead(id) {
+async function markAsRead(id) {
   const list = storage.getNotifications();
   const next = list.map((item) => (item.id === id ? { ...item, read: true } : item));
   storage.saveNotifications(next);
+
+  if (env.useCloud) {
+    await wx.cloud.callFunction({
+      name: 'taskManager',
+      data: { action: 'markNotificationRead', payload: { id } }
+    });
+  }
   return next;
 }
 
-function markAllAsRead() {
+async function markAllAsRead() {
   const list = storage.getNotifications().map((item) => ({ ...item, read: true }));
   storage.saveNotifications(list);
+
+  if (env.useCloud) {
+    await wx.cloud.callFunction({
+      name: 'taskManager',
+      data: { action: 'markAllNotificationsRead' }
+    });
+  }
   return list;
+}
+
+async function scanNow() {
+  if (env.useCloud) {
+    const res = await wx.cloud.callFunction({
+      name: 'checkReminders'
+    });
+    const result = (res && res.result) || {};
+    return {
+      newAlerts: (result.remindedCount || 0) + (result.overdueCount || 0)
+    };
+  }
+  return scanAndNotifyLocal();
 }
 
 /**
@@ -123,6 +159,7 @@ function requestSubscribe() {
 module.exports = {
   REMINDER_OPTIONS,
   scanAndNotifyLocal,
+  scanNow,
   listNotifications,
   markAsRead,
   markAllAsRead,

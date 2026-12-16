@@ -1,3 +1,5 @@
+const env = require('../config/env');
+
 const KEYS = {
   USER: 'tp_current_user',
   TEAMS: 'tp_teams',
@@ -25,6 +27,17 @@ function createSeedData() {
       name: '核心产品研发组',
       description: '负责小程序迭代、需求评审与线上稳定性保障',
       inviteCode: 'DEV2026',
+      creatorId: 'u_me',
+      creatorName: '林深',
+      invites: [
+        {
+          code: 'DEV2026',
+          status: 'active',
+          createdBy: 'u_me',
+          createdByName: '林深',
+          createdAt: now - 15 * DAY
+        }
+      ],
       createdAt: now - 15 * DAY,
       members: [
         { id: 'u_me', name: '林深', role: 'admin', roleLabel: '管理员', avatarText: '林' },
@@ -37,6 +50,17 @@ function createSeedData() {
       name: '市场运营协作组',
       description: '活动策划、内容排期与用户增长追踪',
       inviteCode: 'MKT8888',
+      creatorId: 'u_4',
+      creatorName: '苏婉清',
+      invites: [
+        {
+          code: 'MKT8888',
+          status: 'active',
+          createdBy: 'u_4',
+          createdByName: '苏婉清',
+          createdAt: now - 8 * DAY
+        }
+      ],
       createdAt: now - 8 * DAY,
       members: [
         { id: 'u_me', name: '林深', role: 'member', roleLabel: '协作顾问', avatarText: '林' },
@@ -196,7 +220,20 @@ function resetSeedData() {
 }
 
 function getCurrentUser() {
-  return wx.getStorageSync(KEYS.USER) || { id: 'u_me', name: '林深', role: '个人用户', avatarText: '林' };
+  const cached = wx.getStorageSync(KEYS.USER);
+  if (cached && cached.name) return cached;
+  if (env.useCloud) {
+    return { id: '', name: '微信用户', role: '任务协作者', avatarText: '微', avatarUrl: '' };
+  }
+  return { id: 'u_me', name: '林深', role: '个人用户', avatarText: '林', avatarUrl: '' };
+}
+
+function saveCurrentUser(user) {
+  wx.setStorageSync(KEYS.USER, user);
+}
+
+function clearCurrentUser() {
+  wx.removeStorageSync(KEYS.USER);
 }
 
 function getTeams() {
@@ -227,6 +264,8 @@ module.exports = {
   ensureSeedData,
   resetSeedData,
   getCurrentUser,
+  saveCurrentUser,
+  clearCurrentUser,
   getTeams,
   saveTeams,
   getTasks,

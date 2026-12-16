@@ -1,38 +1,156 @@
 const env = require('../../config/env');
 const storage = require('../../services/storage');
 const reminderService = require('../../services/reminderService');
+const userService = require('../../services/userService');
 const { formatDateTime } = require('../../utils/date');
+
+const { resolveAvatarSources } = require('../../services/avatarService');
 
 Page({
   data: {
     user: null,
+    avatarSrc: '',
     useCloud: env.useCloud,
     notifications: [],
-    unreadCount: 0
+    unreadCount: 0,
+    showProfileModal: false,
+    editName: '',
+    editRole: '',
+    editAvatarUrl: '',
+    editAvatarSrc: '',
+    editAvatarText: '微',
+    savingProfile: false
   },
 
-  onShow() {
+  async onShow() {
     reminderService.scanAndNotifyLocal();
     this.loadData();
+    try {
+      const user = await userService.ensureUser();
+      await this.showUser(user);
+    } catch (err) {
+      console.error('获取用户信息失败:', err);
+    }
   },
 
-  loadData() {
-    const user = storage.getCurrentUser();
-    const list = reminderService.listNotifications().map((n) => ({
-      ...n,
-      timeText: formatDateTime(n.createdAt),
-      typeLabel: n.type === 'overdue' ? '逾期提醒' : n.type === 'reminder' ? '到期提醒' : '团队动态'
-    }));
-    const unreadCount = list.filter((n) => !n.read).length;
+  async loadData() {
+    try {
+      const rawList = await reminderService.listNotifications();
+      const list = rawList.map((n) => ({
+        ...n,
+        timeText: formatDateTime(n.createdAt),
+        typeLabel: n.type === 'overdue' ? '逾期提醒' : n.type === 'reminder' ? '到期提醒' : '团队动态'
+      }));
+      const unreadCount = list.filter((n) => !n.read).length;
 
-    this.setData({ user, notifications: list, unreadCount });
-    getApp().refreshReminderBadge();
+      this.setData({ notifications: list, unreadCount });
+      getApp().refreshReminderBadge();
+    } catch (err) {
+      console.error('加载提醒中心失败:', err);
+    }
   },
 
-  onTapNotification(e) {
+  async showUser(user) {
+    const request = (this.avatarRequest || 0) + 1;
+    this.avatarRequest = request;
+    const avatarUrl = user.avatarUrl;
+    this.setData({ user, avatarSrc: '' });
+    const sourceFor = await resolveAvatarSources([avatarUrl]);
+    if (this.avatarRequest !== request) return;
+
+    const avatarSrc = sourceFor(avatarUrl);
+    const update = { avatarSrc };
+    if (this.data.showProfileModal && this.data.editAvatarUrl === (avatarUrl || '')) {
+      update.editAvatarSrc = avatarSrc;
+    }
+    this.setData(update);
+  },
+
+  onAvatarError(e) {
+    if (this.data.avatarSrc === e.currentTarget.dataset.src) {
+      this.setData({ avatarSrc: '' });
+    }
+  },
+
+  onEditAvatarError(e) {
+    if (this.data.editAvatarSrc === e.currentTarget.dataset.src) {
+      this.setData({ editAvatarSrc: '' });
+    }
+  },
+
+  onUserAvatarError() {
+    this.setData({ 'user.avatarUrl': '' });
+  },
+
+  onOpenProfileModal() {
+    const user = this.data.user || userService.getCurrentUser();
+    const editName = user.name === '微信用户' ? '' : (user.name || '');
+    this.setData({
+      showProfileModal: true,
+      editName,
+      editRole: user.role || '',
+      editAvatarUrl: user.avatarUrl || '',
+      editAvatarSrc: this.data.avatarSrc,
+      editAvatarText: (editName || user.avatarText || '微').slice(0, 1)
+    });
+  },
+
+  onCloseProfileModal() {
+    this.setData({ showProfileModal: false });
+  },
+
+  onChooseAvatar(e) {
+    const { avatarUrl } = e.detail || {};
+    if (avatarUrl) {
+      this.setData({ editAvatarUrl: avatarUrl, editAvatarSrc: avatarUrl });
+    }
+  },
+
+  onEditNameInput(e) {
+    const editName = e.detail.value || '';
+    const fallbackText = (this.data.user && this.data.user.avatarText) || '微';
+    this.setData({
+      editName,
+      editAvatarText: editName.trim() ? editName.trim().slice(0, 1) : fallbackText
+    });
+  },
+
+  onEditRoleInput(e) {
+    this.setData({ editRole: e.detail.value });
+  },
+
+  async onSaveProfile() {
+    const name = (this.data.editName || '').trim();
+    if (!name) {
+      wx.showToast({ title: '请输入或选择微信昵称', icon: 'none' });
+      return;
+    }
+
+    this.setData({ savingProfile: true });
+    try {
+      const updated = await userService.updateProfile({
+        name,
+        role: (this.data.editRole || '').trim() || '任务协作者',
+        avatarUrl: this.data.editAvatarUrl
+      });
+      this.setData({ showProfileModal: false });
+      await this.showUser(updated);
+      wx.showToast({ title: '资料已更新', icon: 'success' });
+    } catch (err) {
+      wx.showToast({ title: err.message || '保存失败，请重试', icon: 'none' });
+    } finally {
+      this.setData({ savingProfile: false });
+    }
+  },
+
+  async onTapNotification(e) {
     const { id, taskid } = e.currentTarget.dataset;
-    reminderService.markAsRead(id);
-    this.loadData();
+    try {
+      await reminderService.markAsRead(id);
+      await this.loadData();
+    } catch (err) {
+      console.error('标记已读失败:', err);
+    }
     if (taskid) {
       wx.navigateTo({
         url: `/pages/task-detail/task-detail?id=${taskid}`
@@ -40,10 +158,14 @@ Page({
     }
   },
 
-  onMarkAllRead() {
-    reminderService.markAllAsRead();
-    this.loadData();
-    wx.showToast({ title: '已全部标为已读', icon: 'success' });
+  async onMarkAllRead() {
+    try {
+      await reminderService.markAllAsRead();
+      await this.loadData();
+      wx.showToast({ title: '已全部标为已读', icon: 'success' });
+    } catch (err) {
+      wx.showToast({ title: '操作失败，请重试', icon: 'none' });
+    }
   },
 
   async onRequestSubscribe() {
@@ -61,13 +183,17 @@ Page({
     }
   },
 
-  onScanNow() {
-    const { newAlerts } = reminderService.scanAndNotifyLocal();
-    this.loadData();
-    wx.showToast({
-      title: newAlerts > 0 ? `发现 ${newAlerts} 条新提醒` : '暂无新的到期/逾期任务',
-      icon: 'none'
-    });
+  async onScanNow() {
+    try {
+      const { newAlerts } = await reminderService.scanNow();
+      await this.loadData();
+      wx.showToast({
+        title: newAlerts > 0 ? `发现 ${newAlerts} 条新提醒` : '暂无新的到期/逾期任务',
+        icon: 'none'
+      });
+    } catch (err) {
+      wx.showToast({ title: '检查失败，请确认云函数已部署', icon: 'none' });
+    }
   },
 
   onResetDemoData() {

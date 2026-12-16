@@ -1,5 +1,5 @@
 .hero-card {
-  background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+  background: linear-gradient(135deg, #3A9D70 0%, #2E8B60 100%);
   border-radius: 24rpx;
   padding: 32rpx;
   color: #FFFFFF;
@@ -146,7 +146,7 @@
 }
 
 .tab-pill-active {
-  background-color: #2563EB;
+  background-color: #3A9D70;
   color: #FFFFFF;
   font-weight: 600;
 }
@@ -195,6 +195,10 @@
 .checkbox-checked {
   background-color: #10B981;
   border-color: #10B981;
+}
+
+.checkbox-disabled {
+  opacity: 0.4;
 }
 
 .check-mark {
@@ -270,7 +274,7 @@
   width: 104rpx;
   height: 104rpx;
   border-radius: 50%;
-  background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+  background: linear-gradient(135deg, #3A9D70 0%, #2E8B60 100%);
   color: #FFFFFF;
   font-size: 56rpx;
   line-height: 98rpx;

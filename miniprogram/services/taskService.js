@@ -24,23 +24,87 @@ const REMINDER_LABELS = {
 };
 
 function enrichTask(task, teams) {
+  const currentUser = storage.getCurrentUser();
   const team = task.scope === 'team' ? teams.find((t) => t.id === task.teamId) : null;
-  let assigneeName = '我';
+  let assigneeName = currentUser.name || '我';
   if (team && task.assigneeId) {
     const member = (team.members || []).find((m) => m.id === task.assigneeId);
-    if (member) assigneeName = member.name;
-  } else if (task.assigneeId === 'u_me') {
-    assigneeName = storage.getCurrentUser().name;
+    if (member) {
+      assigneeName = member.name;
+    } else if (task.assigneeId === currentUser.id) {
+      assigneeName = currentUser.name;
+    }
+  } else if (
+    task.scope === 'personal' ||
+    (currentUser.id && task.assigneeId === currentUser.id) ||
+    task.assigneeId === 'u_me'
+  ) {
+    assigneeName = currentUser.name || '我';
+  }
+
+  let creatorName = task.creatorName || '';
+  if (currentUser.id && task.creatorId === currentUser.id) {
+    creatorName = currentUser.name;
+  } else if (team && task.creatorId) {
+    const creatorMember = (team.members || []).find((m) => m.id === task.creatorId);
+    if (creatorMember) {
+      creatorName = creatorMember.name;
+    }
+  }
+  if (!creatorName) {
+    creatorName = task.scope === 'personal' ? currentUser.name || '我' : '团队成员';
   }
 
   const dueMeta = getDueMeta(task.dueAt, task.status);
   const priorityInfo = PRIORITY_MAP[task.priority] || PRIORITY_MAP.medium;
   const statusInfo = STATUS_MAP[task.status] || STATUS_MAP.todo;
 
+  let canUpdateStatus = true;
+  let canEdit = true;
+  let canDelete = true;
+  if (task.scope === 'team' && currentUser.id) {
+    const isAdmin = team
+      ? team.creatorId === currentUser.id ||
+        (team.members || []).some((m) => m.id === currentUser.id && m.role === 'admin')
+      : false;
+    canUpdateStatus =
+      isAdmin || task.assigneeId === currentUser.id || task.creatorId === currentUser.id;
+    canEdit = isAdmin || task.creatorId === currentUser.id;
+    canDelete = isAdmin || task.creatorId === currentUser.id;
+  }
+
+  const enrichedComments = (task.comments || []).map((c) => {
+    let roleLabel = '';
+    let roleClass = '';
+    if (task.scope === 'team') {
+      if (c.authorId && c.authorId === task.assigneeId) {
+        roleLabel = '负责人';
+        roleClass = 'badge-primary';
+      } else if (c.authorId && c.authorId === task.creatorId) {
+        roleLabel = '创建者';
+        roleClass = 'badge-team';
+      } else {
+        roleLabel = '成员';
+        roleClass = 'badge-muted';
+      }
+    }
+    return {
+      ...c,
+      roleLabel,
+      roleClass
+    };
+  });
+
   return {
     ...task,
     teamName: team ? team.name : '个人任务',
+    teamMembers: team ? team.members || [] : [],
     assigneeName,
+    creatorName,
+    canUpdateStatus,
+    canEdit,
+    canDelete,
+    comments: enrichedComments,
     dueMeta,
     dueAtFormatted: formatDateTime(task.dueAt, true),
     priorityLabel: priorityInfo.label,
@@ -53,11 +117,20 @@ function enrichTask(task, teams) {
 }
 
 async function callCloud(action, payload = {}) {
-  const res = await wx.cloud.callFunction({
-    name: 'taskManager',
-    data: { action, payload }
-  });
-  return res.result;
+  try {
+    const res = await wx.cloud.callFunction({
+      name: 'taskManager',
+      data: { action, payload }
+    });
+    if (res && res.result && res.result.error) {
+      throw new Error(res.result.error);
+    }
+    return res.result;
+  } catch (err) {
+    const raw = (err && (err.message || err.errMsg)) || '云服务调用失败';
+    const match = raw.match(/Error:\s*([^\r\n]+?)(?:\s+at\s|$)/);
+    throw new Error(match ? match[1].trim() : raw);
+  }
 }
 
 async function listTasks(filters = {}) {
@@ -155,6 +228,7 @@ async function saveTask(taskData) {
     teamId: taskData.scope === 'team' ? taskData.teamId : '',
     assigneeId: taskData.scope === 'team' ? (taskData.assigneeId || currentUser.id) : currentUser.id,
     creatorId: currentUser.id,
+    creatorName: currentUser.name,
     priority: taskData.priority || 'medium',
     status: taskData.status || 'todo',
     dueAt: taskData.dueAt,
@@ -212,24 +286,45 @@ async function toggleTaskDone(id) {
   return updateTaskStatus(id, nextStatus);
 }
 
-async function addTaskComment(id, content) {
+async function addTaskComment(id, content, mentions = []) {
   if (env.useCloud) {
-    return callCloud('addComment', { id, content });
+    return callCloud('addComment', { id, content, mentions });
   }
   const tasks = storage.getTasks();
   const currentUser = storage.getCurrentUser();
   const idx = tasks.findIndex((t) => t.id === id);
   if (idx !== -1) {
+    const now = Date.now();
     const comments = tasks[idx].comments || [];
     comments.push({
-      id: `c_${Date.now()}`,
+      id: `c_${now}`,
+      authorId: currentUser.id,
       authorName: currentUser.name,
       content,
-      createdAt: Date.now()
+      mentions,
+      createdAt: now
     });
     tasks[idx].comments = comments;
-    tasks[idx].updatedAt = Date.now();
+    tasks[idx].updatedAt = now;
     storage.saveTasks(tasks);
+
+    if (tasks[idx].scope === 'team' && Array.isArray(mentions) && mentions.length > 0) {
+      const notifs = storage.getNotifications();
+      mentions.forEach((m) => {
+        if (m && m.id && m.id !== currentUser.id) {
+          notifs.unshift({
+            id: `notif_mention_${now}_${m.id}`,
+            type: 'team',
+            title: `${currentUser.name} 在任务中 @ 了你`,
+            content: `「${tasks[idx].title}」：${String(content).slice(0, 60)}`,
+            taskId: tasks[idx].id,
+            read: false,
+            createdAt: now
+          });
+        }
+      });
+      storage.saveNotifications(notifs);
+    }
     return tasks[idx];
   }
   return null;
@@ -244,9 +339,51 @@ async function deleteTask(id) {
   return true;
 }
 
+function createLocalInviteCode(existingTeams = []) {
+  const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const used = new Set();
+  existingTeams.forEach((t) => {
+    if (t.inviteCode) used.add(t.inviteCode);
+    (t.invites || []).forEach((i) => used.add(i.code));
+  });
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    let code = '';
+    for (let i = 0; i < 8; i += 1) {
+      code += chars[Math.floor(Math.random() * chars.length)];
+    }
+    if (!used.has(code)) return code;
+  }
+  return `TP${String(Date.now()).slice(-6)}`;
+}
+
+function normalizeTeamInvites(team) {
+  if (Array.isArray(team.invites)) {
+    return team.invites;
+  }
+  if (team.inviteCode) {
+    return [
+      {
+        code: team.inviteCode,
+        status: 'active',
+        createdBy: team.creatorId || '',
+        createdByName: team.creatorName || '管理员',
+        createdAt: team.createdAt || Date.now()
+      }
+    ];
+  }
+  return [];
+}
+
+function isTeamManager(team, userId) {
+  if (!team || !userId) return false;
+  if (team.creatorId === userId) return true;
+  return (team.members || []).some((m) => m.id === userId && m.role === 'admin');
+}
+
 async function listTeams() {
   let teams = [];
   let tasks = [];
+  const currentUser = storage.getCurrentUser();
   if (env.useCloud) {
     const res = await callCloud('listTeams');
     teams = res.teams || [];
@@ -261,8 +398,23 @@ async function listTeams() {
     const doneCount = teamTasks.filter((t) => t.status === 'done').length;
     const overdueCount = teamTasks.filter((t) => t.status !== 'done' && t.dueAt < Date.now()).length;
     const total = teamTasks.length;
+    const invites = normalizeTeamInvites(team);
+    const activeInvites = invites
+      .filter((i) => i.status === 'active')
+      .map((i) => ({ ...i, timeText: formatDateTime(i.createdAt) }));
+    const usedInvites = invites
+      .filter((i) => i.status === 'used')
+      .map((i) => ({ ...i, usedAtText: formatDateTime(i.usedAt) }));
+    const activeInviteCode = activeInvites.length > 0 ? activeInvites[0].code : '';
+
     return {
       ...team,
+      inviteCode: activeInviteCode,
+      activeInviteCode,
+      activeInvites,
+      usedInvites,
+      isCreator: Boolean(currentUser.id && team.creatorId === currentUser.id),
+      canManage: isTeamManager(team, currentUser.id),
       memberCount: (team.members || []).length,
       taskTotal: total,
       doneCount,
@@ -284,12 +436,22 @@ async function createTeam(name, description) {
   const teams = storage.getTeams();
   const currentUser = storage.getCurrentUser();
   const now = Date.now();
-  const code = `TM${String(now).slice(-4)}`;
+  const code = createLocalInviteCode(teams);
+  const firstInvite = {
+    code,
+    status: 'active',
+    createdBy: currentUser.id,
+    createdByName: currentUser.name,
+    createdAt: now
+  };
   const newTeam = {
     id: `team_${now}`,
     name,
     description: description || '高效协作，准时交付',
     inviteCode: code,
+    invites: [firstInvite],
+    creatorId: currentUser.id,
+    creatorName: currentUser.name,
     createdAt: now,
     members: [
       {
@@ -297,6 +459,7 @@ async function createTeam(name, description) {
         name: currentUser.name,
         role: 'admin',
         roleLabel: '管理员',
+        avatarUrl: currentUser.avatarUrl || '',
         avatarText: currentUser.avatarText || currentUser.name.slice(0, 1)
       }
     ]
@@ -306,6 +469,60 @@ async function createTeam(name, description) {
   return newTeam;
 }
 
+async function createTeamInvite(teamId) {
+  if (env.useCloud) {
+    return callCloud('createInvite', { teamId });
+  }
+  const teams = storage.getTeams();
+  const currentUser = storage.getCurrentUser();
+  const idx = teams.findIndex((t) => t.id === teamId);
+  if (idx === -1) throw new Error('团队不存在');
+  if (!isTeamManager(teams[idx], currentUser.id)) {
+    throw new Error('仅团队创建者或管理员可生成邀请码');
+  }
+
+  const invites = normalizeTeamInvites(teams[idx]);
+  if (invites.filter((i) => i.status === 'active').length >= 10) {
+    throw new Error('待使用邀请码已达上限（10个），请先使用或作废旧邀请码');
+  }
+
+  const code = createLocalInviteCode(teams);
+  const newInvite = {
+    code,
+    status: 'active',
+    createdBy: currentUser.id,
+    createdByName: currentUser.name,
+    createdAt: Date.now()
+  };
+  teams[idx].invites = [newInvite, ...invites];
+  teams[idx].inviteCode = code;
+  storage.saveTeams(teams);
+  return { invite: newInvite, inviteCode: code };
+}
+
+async function revokeTeamInvite(teamId, code) {
+  if (env.useCloud) {
+    return callCloud('revokeInvite', { teamId, code });
+  }
+  const teams = storage.getTeams();
+  const currentUser = storage.getCurrentUser();
+  const idx = teams.findIndex((t) => t.id === teamId);
+  if (idx === -1) throw new Error('团队不存在');
+  if (!isTeamManager(teams[idx], currentUser.id)) {
+    throw new Error('仅团队创建者或管理员可作废邀请码');
+  }
+
+  const normalizedCode = (code || '').trim().toUpperCase();
+  const nextInvites = normalizeTeamInvites(teams[idx]).filter(
+    (i) => !(i.code === normalizedCode && i.status === 'active')
+  );
+  const nextActive = nextInvites.find((i) => i.status === 'active');
+  teams[idx].invites = nextInvites;
+  teams[idx].inviteCode = nextActive ? nextActive.code : '';
+  storage.saveTeams(teams);
+  return { ok: true, inviteCode: teams[idx].inviteCode };
+}
+
 async function joinTeamByCode(inviteCode) {
   if (env.useCloud) {
     return callCloud('joinTeam', { inviteCode });
@@ -313,26 +530,112 @@ async function joinTeamByCode(inviteCode) {
   const teams = storage.getTeams();
   const currentUser = storage.getCurrentUser();
   const code = (inviteCode || '').trim().toUpperCase();
-  const idx = teams.findIndex((t) => t.inviteCode.toUpperCase() === code);
+  if (!code) throw new Error('请输入团队邀请码');
 
-  if (idx === -1) {
-    throw new Error('未找到对应邀请码的团队');
+  let matchedTeamIdx = -1;
+  let matchedInviteIdx = -1;
+
+  for (let i = 0; i < teams.length; i += 1) {
+    const invites = normalizeTeamInvites(teams[i]);
+    const invIdx = invites.findIndex((inv) => inv.code.toUpperCase() === code);
+    if (invIdx !== -1) {
+      matchedTeamIdx = i;
+      matchedInviteIdx = invIdx;
+      break;
+    }
   }
 
-  const exists = teams[idx].members.some((m) => m.id === currentUser.id);
+  if (matchedTeamIdx === -1) {
+    throw new Error('未找到对应邀请码，请核对后重试');
+  }
+
+  const team = teams[matchedTeamIdx];
+  const exists = (team.members || []).some((m) => m.id === currentUser.id);
   if (exists) {
     throw new Error('您已在该团队中');
   }
 
-  teams[idx].members.push({
+  const invites = [...normalizeTeamInvites(team)];
+  if (invites[matchedInviteIdx].status !== 'active') {
+    throw new Error('该邀请码已被使用，请向团队管理员获取新邀请码');
+  }
+
+  invites[matchedInviteIdx] = {
+    ...invites[matchedInviteIdx],
+    status: 'used',
+    usedBy: currentUser.id,
+    usedByName: currentUser.name,
+    usedAt: Date.now()
+  };
+
+  const nextActive = invites.find((i) => i.status === 'active');
+  teams[matchedTeamIdx].invites = invites;
+  teams[matchedTeamIdx].inviteCode = nextActive ? nextActive.code : '';
+  teams[matchedTeamIdx].members.push({
     id: currentUser.id,
     name: currentUser.name,
     role: 'member',
     roleLabel: '成员',
+    avatarUrl: currentUser.avatarUrl || '',
     avatarText: currentUser.avatarText || currentUser.name.slice(0, 1)
   });
   storage.saveTeams(teams);
-  return teams[idx];
+  return teams[matchedTeamIdx];
+}
+
+async function deleteTeam(teamId) {
+  if (env.useCloud) {
+    return callCloud('deleteTeam', { teamId });
+  }
+  const teams = storage.getTeams();
+  const currentUser = storage.getCurrentUser();
+  const team = teams.find((t) => t.id === teamId);
+  if (!team) throw new Error('团队不存在');
+  if (!isTeamManager(team, currentUser.id)) {
+    throw new Error('仅团队创建者或管理员可删除团队');
+  }
+
+  const nextTeams = teams.filter((t) => t.id !== teamId);
+  const allTasks = storage.getTasks();
+  const deletedTaskIds = new Set(
+    allTasks.filter((t) => t.scope === 'team' && t.teamId === teamId).map((t) => t.id)
+  );
+  const nextTasks = allTasks.filter((t) => !(t.scope === 'team' && t.teamId === teamId));
+  const nextNotifs = storage.getNotifications().filter((n) => !deletedTaskIds.has(n.taskId));
+
+  storage.saveTeams(nextTeams);
+  storage.saveTasks(nextTasks);
+  storage.saveNotifications(nextNotifs);
+  return true;
+}
+
+async function leaveTeam(teamId) {
+  if (env.useCloud) {
+    return callCloud('leaveTeam', { teamId });
+  }
+  const teams = storage.getTeams();
+  const currentUser = storage.getCurrentUser();
+  const idx = teams.findIndex((t) => t.id === teamId);
+  if (idx === -1) throw new Error('团队不存在');
+  if (teams[idx].creatorId === currentUser.id) {
+    throw new Error('团队创建者不可退出，请使用解散团队');
+  }
+
+  teams[idx].members = (teams[idx].members || []).filter((m) => m.id !== currentUser.id);
+  storage.saveTeams(teams);
+
+  if (teams[idx].creatorId) {
+    const nextTasks = storage.getTasks().map((t) =>
+      t.scope === 'team' &&
+      t.teamId === teamId &&
+      t.assigneeId === currentUser.id &&
+      t.status !== 'done'
+        ? { ...t, assigneeId: teams[idx].creatorId, updatedAt: Date.now() }
+        : t
+    );
+    storage.saveTasks(nextTasks);
+  }
+  return true;
 }
 
 async function getDashboardStats() {
@@ -363,6 +666,10 @@ module.exports = {
   listTeams,
   getTeamById,
   createTeam,
+  createTeamInvite,
+  revokeTeamInvite,
   joinTeamByCode,
+  deleteTeam,
+  leaveTeam,
   getDashboardStats
 };

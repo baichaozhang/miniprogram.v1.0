@@ -24,7 +24,16 @@
     >
       <view class="row-between team-top">
         <view class="team-name">{{item.name}}</view>
-        <text class="badge badge-team">{{item.memberCount}} 人</text>
+        <view class="row team-top-right">
+          <text class="badge badge-team">{{item.memberCount}} 人</text>
+          <text
+            wx:if="{{item.canManage}}"
+            class="delete-team-tag"
+            data-id="{{item.id}}"
+            data-name="{{item.name}}"
+            catchtap="onDeleteTeam"
+          >删除</text>
+        </view>
       </view>
       <view class="team-desc">{{item.description}}</view>
 
@@ -45,11 +54,13 @@
 
       <view class="row-between team-footer">
         <view class="avatars">
-          <view class="avatar-chip" wx:for="{{item.members}}" wx:for-item="m" wx:key="id">
-            {{m.avatarText}}
+          <view class="avatar-chip" wx:for="{{item.members}}" wx:for-item="m" wx:for-index="memberIndex" wx:key="id">
+            <image wx:if="{{m.avatarSrc}}" class="avatar-chip-img" src="{{m.avatarSrc}}" mode="aspectFill" binderror="onAvatarError" data-team-index="{{index}}" data-member-index="{{memberIndex}}" data-src="{{m.avatarSrc}}" />
+            <text wx:else>{{m.avatarText}}</text>
           </view>
         </view>
-        <text class="invite-code">邀请码: {{item.inviteCode}}</text>
+        <text wx:if="{{item.activeInviteCode}}" class="invite-code">待用邀请码: {{item.activeInviteCode}}</text>
+        <text wx:else class="invite-code invite-code-empty">暂无可用邀请码</text>
       </view>
     </view>
   </view>
@@ -89,7 +100,7 @@
       <view class="modal-title">通过邀请码加入团队</view>
       <input
         class="modal-input"
-        placeholder="输入邀请码（如：DEV2026）"
+        placeholder="输入一次性邀请码（用后失效）"
         value="{{inviteCode}}"
         bindinput="onInputCode"
       />

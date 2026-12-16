@@ -48,7 +48,7 @@ Page({
 
   async onChangeStatus(e) {
     if (this.data.task && this.data.task.canUpdateStatus === false) {
-      wx.showToast({ title: '仅负责人、创建者或管理员可修改状态', icon: 'none' });
+      wx.showToast({ title: '仅任务负责人可修改团队任务状态', icon: 'none' });
       return;
     }
     const status = e.currentTarget.dataset.status;

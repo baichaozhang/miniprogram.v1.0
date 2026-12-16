@@ -62,14 +62,14 @@ function enrichTask(task, teams) {
   let canUpdateStatus = true;
   let canEdit = true;
   let canDelete = true;
-  if (task.scope === 'team' && currentUser.id) {
-    const isAdmin = team
+  if (task.scope === 'team') {
+    const isAdmin = currentUser.id && team
       ? team.creatorId === currentUser.id ||
         (team.members || []).some((m) => m.id === currentUser.id && m.role === 'admin')
       : false;
-    canUpdateStatus = task.assigneeId === currentUser.id;
-    canEdit = isAdmin || task.creatorId === currentUser.id;
-    canDelete = isAdmin || task.creatorId === currentUser.id;
+    canUpdateStatus = Boolean(currentUser.id && task.assigneeId === currentUser.id);
+    canEdit = Boolean(currentUser.id && (isAdmin || task.creatorId === currentUser.id));
+    canDelete = Boolean(currentUser.id && (isAdmin || task.creatorId === currentUser.id));
   }
 
   const enrichedComments = (task.comments || []).map((c) => {

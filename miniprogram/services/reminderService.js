@@ -115,13 +115,8 @@ async function markAllAsRead() {
 
 async function scanNow() {
   if (env.useCloud) {
-    const res = await wx.cloud.callFunction({
-      name: 'checkReminders'
-    });
-    const result = (res && res.result) || {};
-    return {
-      newAlerts: (result.remindedCount || 0) + (result.overdueCount || 0)
-    };
+    // 云端提醒由服务端定时触发器执行，客户端不再主动触发全局扫描。
+    return { newAlerts: 0, scheduled: true };
   }
   return scanAndNotifyLocal();
 }

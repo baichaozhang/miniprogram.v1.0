@@ -24,7 +24,7 @@ Page({
 
   async onLoad(options) {
     await userService.ensureUser().catch(() => null);
-    const teams = await taskService.listTeams();
+    const teams = (await taskService.listTeams()).filter((team) => team.canManage);
     const defaultDue = Date.now() + 2 * 3600 * 1000;
 
     this.setData({
@@ -45,7 +45,7 @@ Page({
       });
     }
 
-    if (options.scope === 'team') {
+    if (options.scope === 'team' && teams.length > 0) {
       this.setData({ scope: 'team' });
     }
 
@@ -99,7 +99,7 @@ Page({
   onSelectScope(e) {
     const scope = e.currentTarget.dataset.scope;
     if (scope === 'team' && this.data.teams.length === 0) {
-      wx.showToast({ title: '请先在团队页创建或加入团队', icon: 'none' });
+      wx.showToast({ title: '仅团队创建者或管理员可创建团队任务', icon: 'none' });
       return;
     }
     this.setData({ scope });

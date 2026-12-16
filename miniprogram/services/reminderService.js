@@ -125,12 +125,13 @@ async function scanNow() {
  * 请求微信订阅消息授权
  */
 function requestSubscribe() {
-  const tmplIds = [
-    env.subscribeTemplates.taskReminder,
-    env.subscribeTemplates.taskOverdue
-  ].filter((id) => id && !id.startsWith('TEMPLATE_ID_'));
+  // 采用配置项列表，后续增加“任务分配提醒”等模板时，只需在 env.js 增加配置并在此处登记。
+  const templates = [
+    { key: 'taskReminder', label: '任务到期提醒', templateId: env.subscribeTemplates.taskReminder },
+    { key: 'taskOverdue', label: '任务逾期提醒', templateId: env.subscribeTemplates.taskOverdue }
+  ].filter((item) => item.templateId && !item.templateId.startsWith('TEMPLATE_ID_'));
 
-  if (tmplIds.length === 0) {
+  if (templates.length === 0) {
     return Promise.resolve({
       mock: true,
       accepted: true,
@@ -140,12 +141,23 @@ function requestSubscribe() {
 
   return new Promise((resolve) => {
     wx.requestSubscribeMessage({
-      tmplIds,
+      tmplIds: templates.map((item) => item.templateId),
       success(res) {
-        resolve({ mock: false, accepted: true, detail: res });
+        const results = templates.map((item) => ({
+          key: item.key,
+          label: item.label,
+          templateId: item.templateId,
+          status: res[item.templateId] || 'unknown'
+        }));
+        resolve({
+          mock: false,
+          accepted: results.some((item) => item.status === 'accept'),
+          results,
+          detail: res
+        });
       },
       fail(err) {
-        resolve({ mock: false, accepted: false, error: err });
+        resolve({ mock: false, accepted: false, results: [], error: err });
       }
     });
   });

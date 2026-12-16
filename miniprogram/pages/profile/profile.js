@@ -185,7 +185,7 @@ Page({
           accept: '已授权',
           reject: '未授权（已拒绝）',
           ban: '已被微信限制接收',
-          unknown: '状态未知'
+          unknown: '开发者工具未返回状态，请真机核验'
         };
         const lines = res.results.map((item) =>
           `${item.label}：${statusText[item.status] || item.status}`

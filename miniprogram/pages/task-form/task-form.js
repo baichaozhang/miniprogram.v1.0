@@ -24,7 +24,9 @@ Page({
 
   async onLoad(options) {
     await userService.ensureUser().catch(() => null);
-    const teams = (await taskService.listTeams()).filter((team) => team.canManage);
+    const allTeams = await taskService.listTeams();
+    // 新建时仅向管理员展示可创建任务的团队；编辑时保留原团队，允许任务创建者编辑自己创建的任务。
+    const teams = options.id ? allTeams : allTeams.filter((team) => team.canManage);
     const defaultDue = Date.now() + 2 * 3600 * 1000;
 
     this.setData({

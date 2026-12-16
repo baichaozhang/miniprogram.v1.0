@@ -19,7 +19,7 @@
     <!-- 状态切换 -->
     <view class="section-label">
       当前进度
-      <text wx:if="{{!task.canUpdateStatus}}" class="permission-hint">（仅负责人、创建者或管理员可修改）</text>
+      <text wx:if="{{!task.canUpdateStatus}}" class="permission-hint">（仅任务负责人可修改）</text>
     </view>
     <view class="status-group">
       <view

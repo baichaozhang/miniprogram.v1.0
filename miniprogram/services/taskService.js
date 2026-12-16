@@ -67,8 +67,7 @@ function enrichTask(task, teams) {
       ? team.creatorId === currentUser.id ||
         (team.members || []).some((m) => m.id === currentUser.id && m.role === 'admin')
       : false;
-    canUpdateStatus =
-      isAdmin || task.assigneeId === currentUser.id || task.creatorId === currentUser.id;
+    canUpdateStatus = task.assigneeId === currentUser.id;
     canEdit = isAdmin || task.creatorId === currentUser.id;
     canDelete = isAdmin || task.creatorId === currentUser.id;
   }

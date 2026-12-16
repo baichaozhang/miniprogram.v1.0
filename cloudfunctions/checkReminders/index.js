@@ -43,7 +43,23 @@ async function sendSubscribeMsg(touser, templateId, data, page) {
   }
 }
 
-exports.main = async () => {
+exports.main = async (event = {}) => {
+  const wxContext = cloud.getWXContext();
+  const source = wxContext.SOURCE || '';
+  const clientSources = ['wx_client', 'wx_devtools', 'wx_http', 'wx_unknown'];
+  const sourceChain = source.split(',').map((item) => item.trim()).filter(Boolean);
+  const isClientCall = sourceChain.some((item) => clientSources.includes(item));
+
+  // 仅接受当前配置的定时触发器；不能信任客户端自行传入的 event.Type。
+  if (
+    event.Type !== 'Timer' ||
+    event.TriggerName !== 'taskReminderTimer' ||
+    !source ||
+    isClientCall
+  ) {
+    throw new Error('提醒扫描仅允许由服务端定时触发器执行');
+  }
+
   const now = Date.now();
   const res = await db
     .collection('tasks')

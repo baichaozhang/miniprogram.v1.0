@@ -169,17 +169,46 @@ Page({
   },
 
   async onRequestSubscribe() {
-    const res = await reminderService.requestSubscribe();
-    if (res.mock) {
+    try {
+      const res = await reminderService.requestSubscribe();
+      if (res.mock) {
+        wx.showModal({
+          title: '订阅消息授权说明',
+          content: res.message,
+          showCancel: false
+        });
+        return;
+      }
+
+      if (res.results && res.results.length > 0) {
+        const statusText = {
+          accept: '已授权',
+          reject: '未授权（已拒绝）',
+          ban: '已被微信限制接收',
+          unknown: '状态未知'
+        };
+        const lines = res.results.map((item) =>
+          `${item.label}：${statusText[item.status] || item.status}`
+        );
+        wx.showModal({
+          title: '订阅授权结果',
+          content: lines.join('\\n'),
+          showCancel: false
+        });
+        return;
+      }
+
+      const message = res.error && (res.error.errMsg || res.error.message)
+        ? (res.error.errMsg || res.error.message)
+        : '请稍后重试，或检查小程序订阅消息配置。';
       wx.showModal({
-        title: '订阅消息授权说明',
-        content: res.message,
+        title: '未完成订阅授权',
+        content: message,
         showCancel: false
       });
-    } else if (res.accepted) {
-      wx.showToast({ title: '订阅提醒已授权', icon: 'success' });
-    } else {
-      wx.showToast({ title: '未完成授权', icon: 'none' });
+    } catch (err) {
+      wx.showToast({ title: '授权操作失败，请重试', icon: 'none' });
+      console.error('订阅消息授权失败:', err);
     }
   },
 

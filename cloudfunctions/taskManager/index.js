@@ -340,8 +340,9 @@ exports.main = async (event) => {
         if (!members.some((member) => member.id === OPENID)) {
           throw new Error('您不是该团队成员，无权创建或编辑团队任务');
         }
-        if (!isTeamAdmin(targetTeam, OPENID)) {
-          throw new Error('仅团队创建者或管理员可以创建或编辑团队任务');
+        const isTargetTeamManager = isTeamAdmin(targetTeam, OPENID);
+        if (!payload.id && !isTargetTeamManager) {
+          throw new Error('仅团队创建者或管理员可以创建团队任务');
         }
         if (!resolvedAssigneeId || !members.some((member) => member.id === resolvedAssigneeId)) {
           throw new Error('任务负责人必须是该团队的现有成员');
@@ -350,6 +351,12 @@ exports.main = async (event) => {
 
       if (payload.id) {
         const { task: existing } = await assertTaskAccess(payload.id, OPENID, 'edit');
+        if (scope === 'team' && existing.teamId !== payload.teamId) {
+          const targetTeamRes = await db.collection('teams').doc(payload.teamId).get();
+          if (!targetTeamRes.data || !isTeamAdmin(targetTeamRes.data, OPENID)) {
+            throw new Error('将任务转移到其他团队，仅目标团队创建者或管理员可以操作');
+          }
+        }
         const dueChanged =
           existing.dueAt !== payload.dueAt ||
           existing.remindMinutes !== payload.remindMinutes;

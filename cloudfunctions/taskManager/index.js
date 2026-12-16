@@ -97,8 +97,8 @@ async function assertTaskAccess(taskId, openid, mode = 'view') {
 
   const isAdmin = isTeamAdmin(team, openid);
   if (mode === 'status') {
-    if (task.assigneeId !== openid && task.creatorId !== openid && !isAdmin) {
-      throw new Error('仅任务负责人、创建者或团队管理员可修改任务状态');
+    if (task.assigneeId !== openid) {
+      throw new Error('仅任务负责人可修改团队任务状态');
     }
   } else if (mode === 'edit') {
     if (task.creatorId !== openid && !isAdmin) {
@@ -323,13 +323,34 @@ exports.main = async (event) => {
       const now = Date.now();
       const user = await getOrCreateUser(OPENID);
       const scope = payload.scope || 'personal';
+      if (scope !== 'personal' && scope !== 'team') {
+        throw new Error('任务类型无效');
+      }
       const resolvedAssigneeId =
         scope === 'team' ? payload.assigneeId || OPENID : OPENID;
+
+      // 团队任务创建与编辑均要求操作者是目标团队管理员，
+      // 且负责人必须是该团队当前成员。
+      if (scope === 'team') {
+        if (!payload.teamId) throw new Error('请选择所属团队');
+        const targetTeamRes = await db.collection('teams').doc(payload.teamId).get();
+        const targetTeam = targetTeamRes.data;
+        if (!targetTeam) throw new Error('所属团队不存在');
+        const members = targetTeam.members || [];
+        if (!members.some((member) => member.id === OPENID)) {
+          throw new Error('您不是该团队成员，无权创建或编辑团队任务');
+        }
+        if (!isTeamAdmin(targetTeam, OPENID)) {
+          throw new Error('仅团队创建者或管理员可以创建或编辑团队任务');
+        }
+        if (!resolvedAssigneeId || !members.some((member) => member.id === resolvedAssigneeId)) {
+          throw new Error('任务负责人必须是该团队的现有成员');
+        }
+      }
 
       if (payload.id) {
         const { task: existing } = await assertTaskAccess(payload.id, OPENID, 'edit');
         const dueChanged =
-          !existing ||
           existing.dueAt !== payload.dueAt ||
           existing.remindMinutes !== payload.remindMinutes;
 
@@ -338,7 +359,7 @@ exports.main = async (event) => {
             title: payload.title,
             description: payload.description || '',
             scope,
-            teamId: scope === 'team' ? payload.teamId || '' : '',
+            teamId: scope === 'team' ? payload.teamId : '',
             assigneeId: resolvedAssigneeId,
             priority: payload.priority,
             dueAt: payload.dueAt,
@@ -357,7 +378,7 @@ exports.main = async (event) => {
           title: payload.title,
           description: payload.description || '',
           scope,
-          teamId: scope === 'team' ? payload.teamId || '' : '',
+          teamId: scope === 'team' ? payload.teamId : '',
           assigneeId: resolvedAssigneeId,
           creatorId: OPENID,
           creatorName: user.name,
@@ -391,6 +412,9 @@ exports.main = async (event) => {
     }
 
     case 'updateStatus': {
+      if (!['todo', 'doing', 'done'].includes(payload.status)) {
+        throw new Error('任务状态无效');
+      }
       await assertTaskAccess(payload.id, OPENID, 'status');
       await db.collection('tasks').doc(payload.id).update({
         data: {

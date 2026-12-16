@@ -29,17 +29,48 @@ async function getRecipientName(openid) {
   return '任务负责人';
 }
 
-async function sendSubscribeMsg(touser, templateId, data, page) {
-  if (!templateId || !touser) return;
+function maskOpenId(openid) {
+  if (!openid || typeof openid !== 'string') return '缺失';
+  return `***${openid.slice(-4)}`;
+}
+
+async function sendSubscribeMsg(touser, templateId, data, page, reminderType) {
+  if (!templateId) {
+    console.error('[订阅消息] 未发送：云函数环境变量缺少模板 ID', { reminderType });
+    return { ok: false, reason: 'missing_template_id' };
+  }
+  if (!touser) {
+    console.error('[订阅消息] 未发送：任务没有负责人 openid', { reminderType });
+    return { ok: false, reason: 'missing_recipient' };
+  }
+
   try {
-    await cloud.openapi.subscribeMessage.send({
+    const result = await cloud.openapi.subscribeMessage.send({
       touser,
       templateId,
       page,
       data
     });
+    console.info('[订阅消息] 微信接口调用成功', {
+      reminderType,
+      recipient: maskOpenId(touser),
+      templateId,
+      result
+    });
+    return { ok: true, result };
   } catch (err) {
-    console.warn('发送订阅消息失败:', touser, err.message);
+    console.error('[订阅消息] 微信接口发送失败', {
+      reminderType,
+      recipient: maskOpenId(touser),
+      templateId,
+      errCode: err.errCode || err.code || '',
+      errMsg: err.errMsg || err.message || String(err)
+    });
+    return {
+      ok: false,
+      errCode: err.errCode || err.code || '',
+      errMsg: err.errMsg || err.message || String(err)
+    };
   }
 }
 
@@ -60,6 +91,13 @@ exports.main = async (event = {}) => {
     throw new Error('提醒扫描仅允许由服务端定时触发器执行');
   }
 
+  console.info('[提醒扫描] 定时扫描开始', {
+    source,
+    triggerName: event.TriggerName || '',
+    reminderTemplateConfigured: Boolean(TEMPLATE_REMINDER),
+    overdueTemplateConfigured: Boolean(TEMPLATE_OVERDUE)
+  });
+
   const now = Date.now();
   const res = await db
     .collection('tasks')
@@ -73,6 +111,9 @@ exports.main = async (event = {}) => {
   for (const task of res.data) {
     const targetOpenId = task.assigneeId || task.creatorId;
     const detailPage = `pages/task-detail/task-detail?id=${task._id}`;
+    if (!targetOpenId) {
+      console.error('[提醒扫描] 任务缺少负责人和创建者 openid', { taskId: task._id });
+    }
 
     // 1. 到期前提醒
     if (task.remindMinutes >= 0 && !task.reminded) {
@@ -102,7 +143,8 @@ exports.main = async (event = {}) => {
               time25: { value: formatDate(task.dueAt) },
               time11: { value: formatDate(now) }
             },
-            detailPage
+            detailPage,
+            'reminder'
           );
         }
         remindedCount += 1;
@@ -134,12 +176,15 @@ exports.main = async (event = {}) => {
             time3: { value: formatDate(task.dueAt) },
             phrase12: { value: '已逾期' }
           },
-          detailPage
+          detailPage,
+          'overdue'
         );
       }
       overdueCount += 1;
     }
   }
 
-  return { scanned: res.data.length, remindedCount, overdueCount };
+  const summary = { scanned: res.data.length, remindedCount, overdueCount };
+  console.info('[提醒扫描] 定时扫描结束', summary);
+  return summary;
 };

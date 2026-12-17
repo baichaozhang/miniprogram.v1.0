@@ -91,9 +91,11 @@ exports.main = async (event = {}) => {
     isClientCall
   });
 
-  // 仅接受当前配置的定时触发器；不能信任客户端自行传入的 event.Type。
+  // 微信云开发实际传入的定时事件类型为小写 timer；统一转小写后校验。
+  // 仍同时校验触发器名称和服务端调用来源，拒绝客户端直接调用。
+  const eventType = String(event.Type || '').toLowerCase();
   if (
-    event.Type !== 'Timer' ||
+    eventType !== 'timer' ||
     event.TriggerName !== 'taskReminderTimer' ||
     !source ||
     isClientCall

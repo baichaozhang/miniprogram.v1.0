@@ -51,13 +51,15 @@ async function sendSubscribeMsg(touser, templateId, data, page, reminderType) {
       page,
       data
     });
+    // 云开发接口返回对象可能包含 BigInt，不能直接交给 console 序列化。
+    // 这里只记录稳定且可安全序列化的摘要，避免日志异常被误判为发送失败。
     console.info('[订阅消息] 微信接口调用成功', {
       reminderType,
       recipient: maskOpenId(touser),
       templateId,
-      result
+      errCode: result && result.errCode !== undefined ? String(result.errCode) : ''
     });
-    return { ok: true, result };
+    return { ok: true };
   } catch (err) {
     console.error('[订阅消息] 微信接口发送失败', {
       reminderType,

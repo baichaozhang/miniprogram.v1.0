@@ -73,14 +73,13 @@ async function sendSubscribeMsg(touser, templateId, data, page, reminderType) {
 // 通过任务文档上的短租约抢占处理权，避免多个定时扫描同时处理同一任务。
 // 租约到期后可被后续扫描接管，云函数意外中断不会永久锁住任务。
 async function claimTask(taskId, now) {
-  const result = await db.collection('tasks').where({
-    _id: taskId,
-    status: _.neq('done'),
-    $or: [
+  const result = await db.collection('tasks').where(_.and([
+    { _id: taskId, status: _.neq('done') },
+    _.or([
       { reminderLockUntil: _.exists(false) },
       { reminderLockUntil: _.lte(now) }
-    ]
-  }).update({
+    ])
+  ])).update({
     data: {
       reminderLockUntil: now + LOCK_TTL_MS
     }

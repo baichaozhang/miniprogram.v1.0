@@ -81,6 +81,16 @@ exports.main = async (event = {}) => {
   const sourceChain = source.split(',').map((item) => item.trim()).filter(Boolean);
   const isClientCall = sourceChain.some((item) => clientSources.includes(item));
 
+  // 先记录触发身份字段，便于核对云开发实际传入的定时事件格式。
+  // 不记录完整 event，避免把任务或用户数据写入日志。
+  console.info('[提醒扫描] 触发身份诊断', {
+    eventType: event.Type || '',
+    triggerName: event.TriggerName || '',
+    source,
+    sourceChain,
+    isClientCall
+  });
+
   // 仅接受当前配置的定时触发器；不能信任客户端自行传入的 event.Type。
   if (
     event.Type !== 'Timer' ||

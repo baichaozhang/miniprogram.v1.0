@@ -1,12 +1,12 @@
 {
   "pages": [
-    "pages/notification-guide/notification-guide",
     "pages/index/index",
     "pages/teams/teams",
     "pages/team-detail/team-detail",
     "pages/task-form/task-form",
     "pages/task-detail/task-detail",
-    "pages/profile/profile"
+    "pages/profile/profile",
+    "pages/notification-guide/notification-guide"
   ],
   "window": {
     "backgroundTextStyle": "dark",

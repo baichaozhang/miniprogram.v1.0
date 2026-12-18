@@ -4,6 +4,7 @@
   "description": "定时扫描即将到期与已逾期任务并发送微信订阅消息",
   "main": "index.js",
   "dependencies": {
-    "wx-server-sdk": "~2.6.3"
+    "wx-server-sdk": "~2.6.3",
+    "sax": "1.2.4"
   }
 }

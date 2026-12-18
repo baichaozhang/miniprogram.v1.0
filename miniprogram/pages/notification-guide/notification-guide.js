@@ -54,21 +54,6 @@ Page({
   },
 
 
-  async onEnableCompletionNotification() {
-    try {
-      const result = await reminderService.requestSubscribe(['taskCompleted']);
-      const item = result.results && result.results[0];
-      const status = item ? (item.status === 'accept' ? '已允许' : item.status === 'reject' ? '未允许' : item.status) : '未获取到授权结果';
-      wx.showModal({
-        title: '任务完成通知授权',
-        content: `任务完成通知：${status}`,
-        showCancel: false
-      });
-    } catch (err) {
-      wx.showToast({ title: '授权操作失败，请稍后重试', icon: 'none' });
-    }
-  },
-
   onSkip() {
     this.finishGuide();
   }

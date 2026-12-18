@@ -12,7 +12,13 @@ const TEMPLATE_TASK_COMPLETED = process.env.TEMPLATE_TASK_COMPLETED || '';
 function formatSubscribeDate(timestamp) {
   const date = new Date(timestamp || Date.now());
   const pad = (value) => (value < 10 ? `0${value}` : String(value));
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function formatSubscribeTime(timestamp) {
+  const date = new Date(timestamp || Date.now());
+  const pad = (value) => (value < 10 ? `0${value}` : String(value));
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 function trimSubscribeValue(value, maxLength = 20) {
@@ -506,7 +512,7 @@ exports.main = async (event) => {
           {
             thing1: { value: trimSubscribeValue(task.title) },
             name4: { value: trimSubscribeValue(completer.name, 10) },
-            time5: { value: formatSubscribeDate(now) },
+            time5: { value: formatSubscribeTime(now) },
             thing2: { value: trimSubscribeValue(task.description || '任务已完成') }
           },
           `pages/task-detail/task-detail?id=${task._id}`,

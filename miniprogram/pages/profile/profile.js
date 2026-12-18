@@ -39,7 +39,7 @@ Page({
       const list = rawList.map((n) => ({
         ...n,
         timeText: formatDateTime(n.createdAt),
-        typeLabel: n.type === 'overdue' ? '逾期提醒' : n.type === 'reminder' ? '到期提醒' : '团队动态'
+        typeLabel: n.type === 'overdue' ? '逾期提醒' : n.type === 'reminder' ? '到期提醒' : n.type === 'taskCompleted' ? '任务完成' : '团队动态'
       }));
       const unreadCount = list.filter((n) => !n.read).length;
 

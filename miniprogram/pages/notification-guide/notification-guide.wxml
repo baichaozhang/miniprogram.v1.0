@@ -1,0 +1,41 @@
+<view class="page">
+  <view class="hero">
+    <view class="bell">🔔</view>
+    <view class="title">开启任务通知</view>
+    <view class="subtitle">及时了解任务动态，不错过重要安排</view>
+  </view>
+  <view class="card">
+    <view class="section-title">开启后，你可以收到</view>
+    <view class="notice-row">
+      <view class="notice-icon">📋</view>
+      <view class="notice-info">
+        <view class="notice-title">新任务指派</view>
+        <view class="notice-desc">团队成员给你分派任务时及时提醒</view>
+      </view>
+    </view>
+    <view class="notice-row">
+      <view class="notice-icon">⏰</view>
+      <view class="notice-info">
+        <view class="notice-title">任务即将到期</view>
+        <view class="notice-desc">任务临近截止时间时提醒你</view>
+      </view>
+    </view>
+    <view class="notice-row">
+      <view class="notice-icon">⚠️</view>
+      <view class="notice-info">
+        <view class="notice-title">任务逾期</view>
+        <view class="notice-desc">任务超过截止时间时提醒你</view>
+      </view>
+    </view>
+    <view class="notice-row">
+      <view class="notice-icon">✅</view>
+      <view class="notice-info">
+        <view class="notice-title">任务完成</view>
+        <view class="notice-desc">你创建的任务完成后收到通知</view>
+      </view>
+    </view>
+  </view>
+  <view class="tip">通知权限由你本人决定。部分订阅消息需要按微信规则再次授权。你可以暂时跳过，之后在「提醒与我」中再次开启。</view>
+  <button class="primary-btn" loading="{{submitting}}" disabled="{{submitting}}" bindtap="onEnableNotifications">开启任务通知</button>
+  <view class="skip" bindtap="onSkip">暂时跳过</view>
+</view>

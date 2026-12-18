@@ -6,6 +6,11 @@ const { formatDateTime } = require('../../utils/date');
 
 const { resolveAvatarSources } = require('../../services/avatarService');
 
+function getSubscribeBatchKey() {
+  const user = userService.getCurrentUser();
+  return `taskpulse_subscribe_batch2_${(user && user.id) || 'guest'}`;
+}
+
 Page({
   data: {
     user: null,
@@ -19,7 +24,8 @@ Page({
     editAvatarUrl: '',
     editAvatarSrc: '',
     editAvatarText: '微',
-    savingProfile: false
+    savingProfile: false,
+    subscribeNextBatch: false
   },
 
   async onShow() {
@@ -28,6 +34,7 @@ Page({
     try {
       const user = await userService.ensureUser();
       await this.showUser(user);
+      this.setData({ subscribeNextBatch: !!wx.getStorageSync(getSubscribeBatchKey()) });
     } catch (err) {
       console.error('获取用户信息失败:', err);
     }
@@ -170,7 +177,12 @@ Page({
 
   async onRequestSubscribe() {
     try {
-      const res = await reminderService.requestSubscribe();
+      const batchKey = getSubscribeBatchKey();
+      const isSecondBatch = !!wx.getStorageSync(batchKey);
+      const keys = isSecondBatch
+        ? ['taskCompleted']
+        : ['taskAssignment', 'taskReminder', 'taskOverdue'];
+      const res = await reminderService.requestSubscribe(keys);
       if (res.mock) {
         wx.showModal({
           title: '订阅消息授权说明',
@@ -181,18 +193,27 @@ Page({
       }
 
       if (res.results && res.results.length > 0) {
+        if (isSecondBatch) {
+          wx.removeStorageSync(batchKey);
+          this.setData({ subscribeNextBatch: false });
+        } else {
+          wx.setStorageSync(batchKey, true);
+          this.setData({ subscribeNextBatch: true });
+        }
         const statusText = {
           accept: '已授权',
           reject: '未授权（已拒绝）',
           ban: '已被微信限制接收',
-          unknown: '开发者工具未返回状态，请真机核验'
+          unknown: '开发者工具未返回状态，请真机核验',
+          filter: '当前模板不在本次授权范围内',
+          acceptWithAudio: '已授权（带声音提醒）'
         };
         const lines = res.results.map((item) =>
           `${item.label}：${statusText[item.status] || item.status}`
         );
         wx.showModal({
           title: '订阅授权结果',
-          content: lines.join(String.fromCharCode(10)),
+          content: lines.join(String.fromCharCode(10)) + (isSecondBatch ? '' : '\n\n还有任务完成通知待授权，返回后再次点击同一按钮即可继续。'),
           showCancel: false
         });
         return;

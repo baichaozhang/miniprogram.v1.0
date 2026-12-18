@@ -124,13 +124,13 @@ async function scanNow() {
 /**
  * 请求微信订阅消息授权
  */
-function requestSubscribe(keys = ['taskAssignment', 'taskReminder', 'taskOverdue']) {
-  // 微信单次订阅请求最多申请 3 个模板；任务完成通知由用户再次点击时单独申请。
+function requestSubscribe(keys = ['taskAssignment', 'taskCompleted']) {
+  // 微信单次订阅请求最多申请 3 个模板；按业务分组分两次由用户主动触发。
   const templates = [
     { key: 'taskAssignment', label: '新任务指派', templateId: env.subscribeTemplates.taskAssignment },
+    { key: 'taskCompleted', label: '任务完成通知', templateId: env.subscribeTemplates.taskCompleted },
     { key: 'taskReminder', label: '任务到期提醒', templateId: env.subscribeTemplates.taskReminder },
-    { key: 'taskOverdue', label: '任务逾期提醒', templateId: env.subscribeTemplates.taskOverdue },
-    { key: 'taskCompleted', label: '任务完成通知', templateId: env.subscribeTemplates.taskCompleted }
+    { key: 'taskOverdue', label: '任务逾期提醒', templateId: env.subscribeTemplates.taskOverdue }
   ].filter((item) => keys.includes(item.key) && item.templateId && !item.templateId.startsWith('TEMPLATE_ID_'));
 
   if (templates.length === 0) {

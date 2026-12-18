@@ -15,7 +15,8 @@
     </view>
 
     <view class="quick-tools">
-      <view class="tool-btn" bindtap="onRequestSubscribe">🔔 订阅消息授权</view>
+      <view class="tool-btn" bindtap="onRequestSubscribe">🔔 任务指派及到期授权</view>
+      <view class="tool-btn" bindtap="onRequestCompletionSubscribe">✅ 任务完成通知授权</view>
       <view class="tool-btn" bindtap="onScanNow">🔄 立即检查逾期</view>
     </view>
   </view>

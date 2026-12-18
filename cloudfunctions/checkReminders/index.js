@@ -9,11 +9,6 @@ const TEMPLATE_REMINDER = process.env.TEMPLATE_REMINDER || '';
 const TEMPLATE_OVERDUE = process.env.TEMPLATE_OVERDUE || '';
 const LOCK_TTL_MS = 10 * 60 * 1000;
 
-// 临时失败重试测试开关：仅匹配指定任务和提醒类型时生效。
-const RETRY_TEST_TASK_ID = process.env.RETRY_TEST_TASK_ID || '';
-const RETRY_TEST_TYPE = process.env.RETRY_TEST_TYPE || '';
-const RETRY_TEST_MARKER_FIELD = 'reminderRetryTestFailedAt';
-
 function formatDate(ts) {
   const d = new Date(ts + 8 * 3600 * 1000);
   const pad = (n) => (n < 10 ? `0${n}` : `${n}`);
@@ -142,17 +137,6 @@ async function processReminder(task, reminderType, now) {
 
   let completed = false;
   try {
-    // 临时测试：对指定任务、指定提醒类型仅模拟一次失败；下一轮扫描恢复真实发送。
-    if (
-      RETRY_TEST_TASK_ID === task._id &&
-      RETRY_TEST_TYPE === reminderType &&
-      !task[RETRY_TEST_MARKER_FIELD]
-    ) {
-      await markTaskProgress(task._id, { [RETRY_TEST_MARKER_FIELD]: now });
-      console.warn('[提醒重试测试] 已按指定条件模拟首次失败', { taskId: task._id, reminderType });
-      return false;
-    }
-
     // 每个渠道分别记录成功状态。某个渠道失败时，只重试失败的渠道。
     if (!task[notificationField]) {
       await ensureInAppNotification(task, reminderType, now);
@@ -198,12 +182,7 @@ async function processReminder(task, reminderType, now) {
       }
     }
 
-    await markTaskProgress(task._id, {
-      [doneField]: true,
-      ...(RETRY_TEST_TASK_ID === task._id && RETRY_TEST_TYPE === reminderType
-        ? { [RETRY_TEST_MARKER_FIELD]: _.remove() }
-        : {})
-    });
+    await markTaskProgress(task._id, { [doneField]: true });
     completed = true;
     return true;
   } catch (err) {

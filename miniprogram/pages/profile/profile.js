@@ -212,17 +212,6 @@ Page({
     }
   },
 
-  async onRequestCompletionSubscribe() {
-    try {
-      const res = await reminderService.requestSubscribe(['taskCompleted']);
-      const item = res.results && res.results[0];
-      const status = item ? (item.status === 'accept' ? '已授权' : item.status === 'reject' ? '未授权' : item.status) : '未获取到授权结果';
-      wx.showModal({ title: '任务完成通知', content: status, showCancel: false });
-    } catch (err) {
-      wx.showToast({ title: '授权操作失败，请重试', icon: 'none' });
-    }
-  },
-
   async onScanNow() {
     try {
       const { newAlerts } = await reminderService.scanNow();

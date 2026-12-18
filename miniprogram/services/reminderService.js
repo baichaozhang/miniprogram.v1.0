@@ -124,14 +124,14 @@ async function scanNow() {
 /**
  * 请求微信订阅消息授权
  */
-function requestSubscribe() {
+function requestSubscribe(keys = ['taskAssignment', 'taskReminder', 'taskOverdue']) {
   // 采用配置项列表，后续增加“任务分配提醒”等模板时，只需在 env.js 增加配置并在此处登记。
   const templates = [
     { key: 'taskReminder', label: '任务到期提醒', templateId: env.subscribeTemplates.taskReminder },
     { key: 'taskOverdue', label: '任务逾期提醒', templateId: env.subscribeTemplates.taskOverdue },
     { key: 'taskAssignment', label: '新任务指派', templateId: env.subscribeTemplates.taskAssignment },
     { key: 'taskCompleted', label: '任务完成通知', templateId: env.subscribeTemplates.taskCompleted }
-  ].filter((item) => item.templateId && !item.templateId.startsWith('TEMPLATE_ID_'));
+  ].filter((item) => keys.includes(item.key) && item.templateId && !item.templateId.startsWith('TEMPLATE_ID_'));
 
   if (templates.length === 0) {
     return Promise.resolve({

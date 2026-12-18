@@ -1,8 +1,17 @@
 const reminderService = require('../../services/reminderService');
 const userService = require('../../services/userService');
 
+function getSubscribeBatchKey() {
+  const user = userService.getCurrentUser();
+  return `taskpulse_subscribe_batch2_${(user && user.id) || 'guest'}`;
+}
+
 Page({
-  data: { submitting: false },
+  data: { submitting: false, subscribeNextBatch: false },
+
+  onLoad() {
+    this.setData({ subscribeNextBatch: !!wx.getStorageSync(getSubscribeBatchKey()) });
+  },
 
   finishGuide() {
     const user = userService.getCurrentUser();
@@ -16,7 +25,12 @@ Page({
     if (this.data.submitting) return;
     this.setData({ submitting: true });
     try {
-      const result = await reminderService.requestSubscribe();
+      const batchKey = getSubscribeBatchKey();
+      const isSecondBatch = !!wx.getStorageSync(batchKey);
+      const keys = isSecondBatch
+        ? ['taskCompleted']
+        : ['taskAssignment', 'taskReminder', 'taskOverdue'];
+      const result = await reminderService.requestSubscribe(keys);
       if (result.mock) {
         wx.showModal({
           title: '订阅消息说明',
@@ -26,27 +40,39 @@ Page({
         });
         return;
       }
+      if (result.results && result.results.length > 0) {
+        if (isSecondBatch) {
+          wx.removeStorageSync(batchKey);
+          this.setData({ subscribeNextBatch: false });
+        } else {
+          wx.setStorageSync(batchKey, true);
+          this.setData({ subscribeNextBatch: true });
+        }
+      }
       const statusText = {
         accept: '已允许',
         reject: '未允许',
         ban: '已被微信限制',
-        unknown: '状态未知'
+        unknown: '状态未知',
+        filter: '当前模板不在本次授权范围内',
+        acceptWithAudio: '已允许（带声音提醒）'
       };
       const lines = (result.results || []).map((item) =>
         `${item.label}：${statusText[item.status] || item.status}`
       );
       wx.showModal({
         title: '授权结果',
-        content: lines.length ? lines.join(String.fromCharCode(10)) : '本次没有完成授权，你仍然可以正常使用任务脉搏，之后可在个人中心再次开启。',
+        content: lines.length
+          ? lines.join(String.fromCharCode(10)) + (isSecondBatch ? '' : '\n\n还有任务完成通知待授权，请再次点击下方按钮继续。')
+          : '本次没有完成授权，你仍然可以正常使用任务脉搏。',
         showCancel: false,
-        complete: () => this.finishGuide()
+        complete: () => { if (isSecondBatch || !result.results || !result.results.length) this.finishGuide(); }
       });
     } catch (err) {
       wx.showModal({
         title: '授权暂未完成',
         content: '你仍然可以正常使用小程序，之后可在个人中心再次开启通知。',
-        showCancel: false,
-        complete: () => this.finishGuide()
+        showCancel: false
       });
     } finally {
       this.setData({ submitting: false });

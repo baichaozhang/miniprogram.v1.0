@@ -28,8 +28,8 @@ Page({
       const batchKey = getSubscribeBatchKey();
       const isSecondBatch = !!wx.getStorageSync(batchKey);
       const keys = isSecondBatch
-        ? ['taskCompleted']
-        : ['taskAssignment', 'taskReminder', 'taskOverdue'];
+        ? ['taskReminder', 'taskOverdue']
+        : ['taskAssignment', 'taskCompleted'];
       const result = await reminderService.requestSubscribe(keys);
       if (result.mock) {
         wx.showModal({
@@ -63,7 +63,7 @@ Page({
       wx.showModal({
         title: '授权结果',
         content: lines.length
-          ? lines.join(String.fromCharCode(10)) + (isSecondBatch ? '' : '\n\n还有任务完成通知待授权，请再次点击下方按钮继续。')
+          ? lines.join(String.fromCharCode(10)) + (isSecondBatch ? '' : '\n\n第二批是任务进度提醒：任务临近截止时提醒你及时安排，任务逾期时提醒你尽快处理，避免遗漏重要任务。准备好后再次点击下方按钮即可开启。')
           : '本次没有完成授权，你仍然可以正常使用任务脉搏。',
         showCancel: false,
         complete: () => { if (isSecondBatch || !result.results || !result.results.length) this.finishGuide(); }

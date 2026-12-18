@@ -26,3 +26,10 @@
 .tip { color: #64748B; font-size: 23rpx; line-height: 1.7; margin: 26rpx 6rpx 34rpx; }
 .primary-btn { background: #2E8B60; color: #FFFFFF; border-radius: 999rpx; font-size: 30rpx; font-weight: 600; }
 .skip { text-align: center; color: #64748B; font-size: 27rpx; padding: 30rpx; }
+.secondary-btn {
+  margin-top: 18rpx;
+  background: #E5F5EC;
+  color: #2E8B60;
+  border-radius: 999rpx;
+  font-size: 27rpx;
+}

@@ -17,8 +17,15 @@ function formatSubscribeDate(timestamp) {
 
 function formatSubscribeTime(timestamp) {
   const date = new Date(timestamp || Date.now());
-  const pad = (value) => (value < 10 ? `0${value}` : String(value));
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Shanghai',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  }).formatToParts(date);
+  const hour = parts.find((part) => part.type === 'hour').value;
+  const minute = parts.find((part) => part.type === 'minute').value;
+  return `${hour}:${minute}`;
 }
 
 function trimSubscribeValue(value, maxLength = 20) {

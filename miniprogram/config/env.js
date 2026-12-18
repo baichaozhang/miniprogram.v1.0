@@ -9,6 +9,8 @@ module.exports = {
   // 微信订阅消息模板 ID（在微信公众平台 -> 订阅消息中申请后填入）
   subscribeTemplates: {
     taskReminder: 'HN0e8DqAzk_23XwoS1keXGhUwkiFHQgiENEIQVfYhuA', // 任务到期前提醒模板 ID
-    taskOverdue: '0NTllXtLI7KqZncu0E_bM_wVhgGBh7pWCTTQHM0obbI'    // 任务逾期提醒模板 ID
+    taskOverdue: '0NTllXtLI7KqZncu0E_bM_wVhgGBh7pWCTTQHM0obbI', // 任务逾期提醒模板 ID
+    taskAssignment: '35u8lPjnfPlrKshZ1XOG7C4N_xGeMU0VVD4S8iiv2b0', // 新任务指派模板 ID
+    taskCompleted: 'mAWwkqLU_0X_qD1XpRoTJQBDnnwYsop-syzNH4hM_dc' // 任务完成模板 ID
   }
 };

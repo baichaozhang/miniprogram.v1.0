@@ -124,12 +124,12 @@ async function scanNow() {
 /**
  * 请求微信订阅消息授权
  */
-function requestSubscribe(keys = ['taskAssignment', 'taskReminder', 'taskOverdue', 'taskCompleted']) {
-  // 采用配置项列表，后续增加“任务分配提醒”等模板时，只需在 env.js 增加配置并在此处登记。
+function requestSubscribe(keys = ['taskAssignment', 'taskReminder', 'taskOverdue']) {
+  // 微信单次订阅请求最多申请 3 个模板；任务完成通知由用户再次点击时单独申请。
   const templates = [
+    { key: 'taskAssignment', label: '新任务指派', templateId: env.subscribeTemplates.taskAssignment },
     { key: 'taskReminder', label: '任务到期提醒', templateId: env.subscribeTemplates.taskReminder },
     { key: 'taskOverdue', label: '任务逾期提醒', templateId: env.subscribeTemplates.taskOverdue },
-    { key: 'taskAssignment', label: '新任务指派', templateId: env.subscribeTemplates.taskAssignment },
     { key: 'taskCompleted', label: '任务完成通知', templateId: env.subscribeTemplates.taskCompleted }
   ].filter((item) => keys.includes(item.key) && item.templateId && !item.templateId.startsWith('TEMPLATE_ID_'));
 

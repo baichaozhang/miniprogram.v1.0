@@ -180,8 +180,8 @@ Page({
       const batchKey = getSubscribeBatchKey();
       const isSecondBatch = !!wx.getStorageSync(batchKey);
       const keys = isSecondBatch
-        ? ['taskCompleted']
-        : ['taskAssignment', 'taskReminder', 'taskOverdue'];
+        ? ['taskReminder', 'taskOverdue']
+        : ['taskAssignment', 'taskCompleted'];
       const res = await reminderService.requestSubscribe(keys);
       if (res.mock) {
         wx.showModal({
@@ -213,7 +213,7 @@ Page({
         );
         wx.showModal({
           title: '订阅授权结果',
-          content: lines.join(String.fromCharCode(10)) + (isSecondBatch ? '' : '\n\n还有任务完成通知待授权，返回后再次点击同一按钮即可继续。'),
+          content: lines.join(String.fromCharCode(10)) + (isSecondBatch ? '' : '\n\n第二批是任务进度提醒：任务临近截止时提醒你及时安排，任务逾期时提醒你尽快处理，避免遗漏重要任务。准备好后再次点击按钮即可开启。'),
           showCancel: false
         });
         return;

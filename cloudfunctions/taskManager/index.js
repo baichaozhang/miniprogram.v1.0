@@ -5,6 +5,47 @@ const db = cloud.database();
 const _ = db.command;
 
 const INVITE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+// 任务指派与完成通知模板通过云函数环境变量配置，避免把部署配置写入代码。
+const TEMPLATE_TASK_ASSIGNMENT = process.env.TEMPLATE_TASK_ASSIGNMENT || '';
+const TEMPLATE_TASK_COMPLETED = process.env.TEMPLATE_TASK_COMPLETED || '';
+
+function formatSubscribeDate(timestamp) {
+  const date = new Date(timestamp || Date.now());
+  const pad = (value) => (value < 10 ? `0${value}` : String(value));
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function trimSubscribeValue(value, maxLength = 20) {
+  return Array.from(String(value || '无')).slice(0, maxLength).join('');
+}
+
+async function sendTaskSubscribe(openid, templateId, data, page, label) {
+  if (!openid || !templateId) {
+    console.warn('[任务通知] 跳过微信订阅消息', {
+      label,
+      reason: !openid ? 'missing_recipient' : 'missing_template_id'
+    });
+    return false;
+  }
+  try {
+    await cloud.openapi.subscribeMessage.send({
+      touser: openid,
+      templateId,
+      page,
+      data
+    });
+    console.info('[任务通知] 微信订阅消息发送成功', { label });
+    return true;
+  } catch (err) {
+    console.warn('[任务通知] 微信订阅消息发送失败，业务操作不受影响', {
+      label,
+      errCode: err.errCode || err.code || '',
+      errMsg: err.errMsg || err.message || String(err)
+    });
+    return false;
+  }
+}
+
 
 function createRandomCode(length = 8) {
   let code = '';
@@ -414,6 +455,19 @@ exports.main = async (event) => {
             createdAt: now
           }
         });
+
+        await sendTaskSubscribe(
+          resolvedAssigneeId,
+          TEMPLATE_TASK_ASSIGNMENT,
+          {
+            thing1: { value: trimSubscribeValue(payload.title) },
+            name2: { value: trimSubscribeValue(user.name, 10) },
+            date3: { value: formatSubscribeDate(payload.dueAt) },
+            thing11: { value: trimSubscribeValue(payload.description || '请查看任务详情') }
+          },
+          `pages/task-detail/task-detail?id=${addRes._id}`,
+          'task_assignment'
+        );
       }
       return { id: addRes._id };
     }
@@ -422,13 +476,43 @@ exports.main = async (event) => {
       if (!['todo', 'doing', 'done'].includes(payload.status)) {
         throw new Error('任务状态无效');
       }
-      await assertTaskAccess(payload.id, OPENID, 'status');
+      const { task } = await assertTaskAccess(payload.id, OPENID, 'status');
+      const now = Date.now();
       await db.collection('tasks').doc(payload.id).update({
         data: {
           status: payload.status,
-          updatedAt: Date.now()
+          updatedAt: now
         }
       });
+
+      // 仅在首次从未完成变为完成时通知创建者，避免重复切换状态产生重复通知。
+      if (payload.status === 'done' && task.status !== 'done' && task.creatorId && task.creatorId !== OPENID) {
+        const completer = await getOrCreateUser(OPENID);
+        await db.collection('notifications').add({
+          data: {
+            userId: task.creatorId,
+            type: 'taskCompleted',
+            title: '团队任务已完成',
+            content: `${completer.name} 已完成任务：${task.title}`,
+            taskId: task._id,
+            read: false,
+            createdAt: now
+          }
+        });
+
+        await sendTaskSubscribe(
+          task.creatorId,
+          TEMPLATE_TASK_COMPLETED,
+          {
+            thing1: { value: trimSubscribeValue(task.title) },
+            name4: { value: trimSubscribeValue(completer.name, 10) },
+            time5: { value: formatSubscribeDate(now) },
+            thing2: { value: trimSubscribeValue(task.description || '任务已完成') }
+          },
+          `pages/task-detail/task-detail?id=${task._id}`,
+          'task_completed'
+        );
+      }
       return { ok: true };
     }
 

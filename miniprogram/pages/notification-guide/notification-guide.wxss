@@ -1,0 +1,28 @@
+.page {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 64rpx 36rpx 48rpx;
+  background: #F5FAF7;
+}
+.hero { text-align: center; padding: 28rpx 0 42rpx; }
+.bell {
+  width: 112rpx; height: 112rpx; line-height: 112rpx;
+  margin: 0 auto 24rpx; border-radius: 32rpx;
+  background: #E5F5EC; font-size: 58rpx;
+}
+.title { color: #173B2B; font-size: 42rpx; font-weight: 700; }
+.subtitle { color: #64748B; font-size: 26rpx; margin-top: 14rpx; }
+.card {
+  background: #FFFFFF; border-radius: 24rpx; padding: 30rpx;
+  box-shadow: 0 6rpx 22rpx rgba(15, 23, 42, 0.04);
+}
+.section-title { color: #0F172A; font-size: 29rpx; font-weight: 700; margin-bottom: 16rpx; }
+.notice-row { display: flex; align-items: center; padding: 22rpx 0; border-bottom: 1rpx solid #F1F5F9; }
+.notice-row:last-child { border-bottom: 0; }
+.notice-icon { width: 68rpx; font-size: 38rpx; }
+.notice-info { flex: 1; }
+.notice-title { color: #1E293B; font-size: 28rpx; font-weight: 600; }
+.notice-desc { color: #64748B; font-size: 23rpx; margin-top: 6rpx; }
+.tip { color: #64748B; font-size: 23rpx; line-height: 1.7; margin: 26rpx 6rpx 34rpx; }
+.primary-btn { background: #2E8B60; color: #FFFFFF; border-radius: 999rpx; font-size: 30rpx; font-weight: 600; }
+.skip { text-align: center; color: #64748B; font-size: 27rpx; padding: 30rpx; }

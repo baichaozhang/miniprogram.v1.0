@@ -1,11 +1,13 @@
 exports.main = async () => {
   try {
     const cloud = require('wx-server-sdk');
+    cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
     return {
       ok: true,
       functionName: 'taskManager-test',
       sdkLoaded: Boolean(cloud),
-      message: 'wx-server-sdk module loaded'
+      cloudInitialized: true,
+      message: 'wx-server-sdk loaded and cloud.init completed'
     };
   } catch (err) {
     return {

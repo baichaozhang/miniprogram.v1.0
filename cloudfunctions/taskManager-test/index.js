@@ -1,5 +1,8 @@
+const cloud = require('wx-server-sdk');
+
 exports.main = async () => ({
   ok: true,
   functionName: 'taskManager-test',
-  message: 'Plain JavaScript runtime initialized successfully'
+  sdkLoaded: Boolean(cloud),
+  message: 'wx-server-sdk module loaded without cloud initialization'
 });

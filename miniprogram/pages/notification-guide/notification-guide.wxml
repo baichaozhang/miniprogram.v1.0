@@ -37,5 +37,6 @@
   </view>
   <view class="tip">通知权限由你本人决定。部分订阅消息需要按微信规则再次授权。你可以暂时跳过，之后在「提醒与我」中再次开启。</view>
   <button class="primary-btn" loading="{{submitting}}" disabled="{{submitting}}" bindtap="onEnableNotifications">开启任务通知</button>
+  <button class="secondary-btn" bindtap="onEnableCompletionNotification">单独授权任务完成通知</button>
   <view class="skip" bindtap="onSkip">暂时跳过</view>
 </view>

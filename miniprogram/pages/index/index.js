@@ -1,6 +1,7 @@
 const taskService = require('../../services/taskService');
 const reminderService = require('../../services/reminderService');
 const userService = require('../../services/userService');
+const env = require('../../config/env');
 
 Page({
   data: {
@@ -30,6 +31,14 @@ Page({
       const user = await userService.ensureUser();
       if (user && user.name) {
         this.setData({ userName: user.name });
+      }
+      // 首次进入时展示通知授权引导；跳过后不再阻挡首页使用。
+      if (env.useCloud && user && user.id) {
+        const guideKey = `taskpulse_subscribe_guide_${user.id}`;
+        if (!wx.getStorageSync(guideKey)) {
+          wx.navigateTo({ url: '/pages/notification-guide/notification-guide' });
+          return;
+        }
       }
     } catch (err) {
       const cached = userService.getCurrentUser();

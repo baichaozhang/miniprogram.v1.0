@@ -414,6 +414,8 @@ exports.main = async (event) => {
         const dueChanged =
           existing.dueAt !== payload.dueAt ||
           existing.remindMinutes !== payload.remindMinutes;
+        const overdueSettingChanged = existing.overdueRemind !== payload.overdueRemind;
+        const reminderCycle = (existing.reminderCycle || 0) + (dueChanged ? 1 : 0);
 
         await db.collection('tasks').doc(payload.id).update({
           data: {
@@ -427,7 +429,13 @@ exports.main = async (event) => {
             remindMinutes: payload.remindMinutes,
             overdueRemind: payload.overdueRemind,
             reminded: dueChanged ? false : existing.reminded,
-            overdueNotified: dueChanged ? false : existing.overdueNotified,
+            overdueNotified: dueChanged || overdueSettingChanged ? false : existing.overdueNotified,
+            reminderNotificationSent: dueChanged ? false : existing.reminderNotificationSent,
+            overdueNotificationSent: dueChanged || overdueSettingChanged ? false : existing.overdueNotificationSent,
+            reminderSubscribeSent: dueChanged ? false : existing.reminderSubscribeSent,
+            overdueSubscribeSent: dueChanged || overdueSettingChanged ? false : existing.overdueSubscribeSent,
+            reminderCycle,
+            reminderLockUntil: dueChanged ? 0 : existing.reminderLockUntil || 0,
             updatedAt: now
           }
         });
@@ -491,9 +499,19 @@ exports.main = async (event) => {
       }
       const { task } = await assertTaskAccess(payload.id, OPENID, 'status');
       const now = Date.now();
+      const reopened = task.status === 'done' && payload.status !== 'done';
+      const reminderCycle = (task.reminderCycle || 0) + (reopened ? 1 : 0);
       await db.collection('tasks').doc(payload.id).update({
         data: {
           status: payload.status,
+          reminded: reopened ? false : task.reminded,
+          overdueNotified: reopened ? false : task.overdueNotified,
+          reminderNotificationSent: reopened ? false : task.reminderNotificationSent,
+          overdueNotificationSent: reopened ? false : task.overdueNotificationSent,
+          reminderSubscribeSent: reopened ? false : task.reminderSubscribeSent,
+          overdueSubscribeSent: reopened ? false : task.overdueSubscribeSent,
+          reminderCycle,
+          reminderLockUntil: reopened ? 0 : task.reminderLockUntil || 0,
           updatedAt: now
         }
       });

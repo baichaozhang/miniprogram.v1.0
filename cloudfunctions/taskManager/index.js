@@ -911,14 +911,24 @@ exports.main = async (event) => {
     }
 
     case 'listNotifications': {
-      const res = await db
-        .collection('notifications')
-        .where({ userId: OPENID })
-        .orderBy('createdAt', 'desc')
-        .limit(100)
-        .get();
+      const PAGE_SIZE = 100;
+      const allNotifications = [];
+      let offset = 0;
+      while (true) {
+        const res = await db
+          .collection('notifications')
+          .where({ userId: OPENID })
+          .orderBy('createdAt', 'desc')
+          .skip(offset)
+          .limit(PAGE_SIZE)
+          .get();
+        const page = res.data || [];
+        allNotifications.push(...page);
+        if (page.length < PAGE_SIZE) break;
+        offset += page.length;
+      }
       return {
-        notifications: res.data.map((n) => ({ ...n, id: n._id }))
+        notifications: allNotifications.map((n) => ({ ...n, id: n._id }))
       };
     }
 

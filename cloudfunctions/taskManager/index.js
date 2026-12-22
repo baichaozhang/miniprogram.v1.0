@@ -415,7 +415,8 @@ exports.main = async (event) => {
           existing.dueAt !== payload.dueAt ||
           existing.remindMinutes !== payload.remindMinutes;
         const overdueSettingChanged = existing.overdueRemind !== payload.overdueRemind;
-        const reminderCycle = (existing.reminderCycle || 0) + (dueChanged ? 1 : 0);
+        const scheduleChanged = dueChanged || overdueSettingChanged;
+        const reminderCycle = (existing.reminderCycle || 0) + (scheduleChanged ? 1 : 0);
 
         await db.collection('tasks').doc(payload.id).update({
           data: {
@@ -435,7 +436,7 @@ exports.main = async (event) => {
             reminderSubscribeSent: dueChanged ? false : existing.reminderSubscribeSent,
             overdueSubscribeSent: dueChanged || overdueSettingChanged ? false : existing.overdueSubscribeSent,
             reminderCycle,
-            reminderLockUntil: dueChanged ? 0 : existing.reminderLockUntil || 0,
+            reminderLockUntil: scheduleChanged ? 0 : existing.reminderLockUntil || 0,
             updatedAt: now
           }
         });

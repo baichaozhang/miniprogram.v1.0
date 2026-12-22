@@ -352,14 +352,24 @@ exports.main = async (event) => {
             ])
           : { scope: 'personal', creatorId: OPENID };
 
-      const tasksRes = await db
-        .collection('tasks')
-        .where(taskCondition)
-        .limit(200)
-        .get();
+      const PAGE_SIZE = 100;
+      const allTasks = [];
+      let offset = 0;
+      while (true) {
+        const tasksRes = await db
+          .collection('tasks')
+          .where(taskCondition)
+          .skip(offset)
+          .limit(PAGE_SIZE)
+          .get();
+        const page = tasksRes.data || [];
+        allTasks.push(...page);
+        if (page.length < PAGE_SIZE) break;
+        offset += page.length;
+      }
 
       return {
-        tasks: tasksRes.data.map((t) => ({ ...t, id: t._id })),
+        tasks: allTasks.map((t) => ({ ...t, id: t._id })),
         teams: teamsRes.data.map((t) => ({ ...t, id: t._id }))
       };
     }

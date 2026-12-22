@@ -282,6 +282,7 @@ exports.main = async (event = {}) => {
         errMsg: err.errMsg || err.message || String(err)
       });
     }
+    }
 
     if (tasks.length < PAGE_SIZE) break;
     offset += tasks.length;

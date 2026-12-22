@@ -92,7 +92,7 @@ async function markTaskProgress(taskId, data) {
 }
 
 async function ensureInAppNotification(task, reminderType, now) {
-  const dedupeKey = `${reminderType}:${task._id}`;
+  const dedupeKey = `${reminderType}:${task._id}:${task.reminderCycle || 0}`;
   const existing = await db.collection('notifications')
     .where({ dedupeKey })
     .limit(1)
@@ -242,16 +242,26 @@ exports.main = async (event = {}) => {
   });
 
   const now = Date.now();
-  const res = await db.collection('tasks')
-    .where({ status: _.neq('done') })
-    .limit(500)
-    .get();
+  const PAGE_SIZE = 500;
 
   let remindedCount = 0;
   let overdueCount = 0;
   let failedCount = 0;
+  let scannedCount = 0;
+  let offset = 0;
 
-  for (const task of res.data) {
+  // 分页扫描全部未完成任务，避免任务量超过单次查询上限后长期漏提醒。
+  while (true) {
+    const res = await db.collection('tasks')
+      .where({ status: _.neq('done') })
+      .skip(offset)
+      .limit(PAGE_SIZE)
+      .get();
+    const tasks = res.data || [];
+    scannedCount += tasks.length;
+    if (tasks.length === 0) break;
+
+    for (const task of tasks) {
     try {
       if (task.remindMinutes >= 0 && !task.reminded) {
         const remindAt = task.dueAt - task.remindMinutes * 60 * 1000;
@@ -272,9 +282,12 @@ exports.main = async (event = {}) => {
         errMsg: err.errMsg || err.message || String(err)
       });
     }
+
+    if (tasks.length < PAGE_SIZE) break;
+    offset += tasks.length;
   }
 
-  const summary = { scanned: res.data.length, remindedCount, overdueCount, failedCount };
+  const summary = { scanned: scannedCount, remindedCount, overdueCount, failedCount };
   console.info('[提醒扫描] 定时扫描结束', summary);
   return summary;
 };

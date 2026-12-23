@@ -45,13 +45,20 @@ function formatDuration(ms) {
   return `${minutes}分钟`;
 }
 
-function getDueMeta(dueAt, status) {
+function getDueMeta(dueAt, status, completedAt) {
   if (status === 'done') {
+    const hasCompletionTiming = Number.isFinite(Number(completedAt)) && Number(completedAt) > 0;
+    const hasDueTime = Number.isFinite(Number(dueAt)) && Number(dueAt) > 0;
+    const completedLate = hasCompletionTiming && hasDueTime && Number(completedAt) > Number(dueAt);
     return {
       isOverdue: false,
       isDueSoon: false,
-      label: `已于截止前完成`,
-      shortLabel: '已完成',
+      label: completedLate
+        ? '已逾期完成'
+        : hasCompletionTiming && hasDueTime
+          ? '已于截止前完成'
+          : '已完成',
+      shortLabel: completedLate ? '逾期完成' : '已完成',
       level: 'success'
     };
   }

@@ -59,6 +59,36 @@
     </view>
   </view>
 
+  <view class="card" wx:if="{{task.scope === 'team' && task.durationStats}}">
+    <view class="duration-toggle" bindtap="onToggleDurationStats">
+      <text class="card-title duration-title">任务耗时统计</text>
+      <text class="duration-arrow">{{showDurationStats ? '⌃' : '⌄'}}</text>
+    </view>
+    <view wx:if="{{showDurationStats}}" class="duration-content">
+      <view class="duration-summary">
+        <view class="duration-summary-item">
+          <text class="duration-summary-label">任务总周期</text>
+          <text class="duration-summary-value">{{task.durationStats.totalDurationText}}</text>
+        </view>
+        <view class="duration-summary-item">
+          <text class="duration-summary-label">负责人变更</text>
+          <text class="duration-summary-value">{{task.durationStats.changeCount}} 次</text>
+        </view>
+      </view>
+      <view class="duration-record-title">负责人处理记录</view>
+      <view wx:if="{{task.durationStats.records.length}}" class="duration-record-list">
+        <view wx:for="{{task.durationStats.records}}" wx:key="assignedAt" class="duration-record">
+          <view class="duration-record-main">
+            <text class="duration-record-name">{{item.assigneeName || '团队成员'}}</text>
+            <text class="duration-record-time">{{item.timeRangeText}}</text>
+          </view>
+          <text class="duration-record-value">{{item.durationText}}</text>
+        </view>
+      </view>
+      <view wx:else class="duration-empty">暂无可追溯的负责人处理记录</view>
+    </view>
+  </view>
+
   <!-- 协作动态 / 备注 -->
   <view class="card">
     <view class="card-title">进度备注与协作记录 ({{task.comments.length}})</view>

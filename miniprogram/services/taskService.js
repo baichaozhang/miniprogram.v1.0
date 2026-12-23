@@ -55,7 +55,7 @@ function enrichTask(task, teams) {
     creatorName = task.scope === 'personal' ? currentUser.name || '我' : '团队成员';
   }
 
-  const dueMeta = getDueMeta(task.dueAt, task.status);
+  const dueMeta = getDueMeta(task.dueAt, task.status, task.completedAt);
   const priorityInfo = PRIORITY_MAP[task.priority] || PRIORITY_MAP.medium;
   const statusInfo = STATUS_MAP[task.status] || STATUS_MAP.todo;
 
@@ -279,7 +279,14 @@ async function updateTaskStatus(id, status) {
   const idx = tasks.findIndex((t) => t.id === id);
   if (idx !== -1) {
     const reopened = tasks[idx].status === 'done' && status !== 'done';
+    const newlyCompleted = status === 'done' && tasks[idx].status !== 'done';
+    const now = Date.now();
     tasks[idx].status = status;
+    if (newlyCompleted) {
+      tasks[idx].completedAt = now;
+    } else if (reopened) {
+      tasks[idx].completedAt = null;
+    }
     if (reopened) {
       tasks[idx].reminded = false;
       tasks[idx].overdueNotified = false;
@@ -290,7 +297,7 @@ async function updateTaskStatus(id, status) {
       tasks[idx].reminderCycle = (tasks[idx].reminderCycle || 0) + 1;
       tasks[idx].reminderLockUntil = 0;
     }
-    tasks[idx].updatedAt = Date.now();
+    tasks[idx].updatedAt = now;
     storage.saveTasks(tasks);
     return tasks[idx];
   }

@@ -515,6 +515,11 @@ exports.main = async (event) => {
       await db.collection('tasks').doc(payload.id).update({
         data: {
           status: payload.status,
+          completedAt: payload.status === 'done' && task.status !== 'done'
+            ? now
+            : reopened
+              ? null
+              : task.completedAt || null,
           reminded: reopened ? false : task.reminded,
           overdueNotified: reopened ? false : task.overdueNotified,
           reminderNotificationSent: reopened ? false : task.reminderNotificationSent,

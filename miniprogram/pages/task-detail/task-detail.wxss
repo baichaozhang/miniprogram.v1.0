@@ -273,8 +273,8 @@ button.btn-danger:not([size='mini']),
 
 /* 团队任务耗时统计：作为时间与提醒设置卡片的底部折叠区 */
 .duration-section {
-  margin-top: 20rpx;
-  padding-top: 24rpx;
+  margin-top: 8rpx;
+  padding-top: 12rpx;
 }
 .duration-toggle {
   display: flex;

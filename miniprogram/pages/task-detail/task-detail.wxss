@@ -269,3 +269,91 @@ button.btn-danger:not([size='mini']),
 .btn-danger::after {
   border: none;
 }
+
+
+/* 团队任务耗时统计 */
+.duration-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52rpx;
+}
+.duration-title {
+  margin-bottom: 0;
+}
+.duration-arrow {
+  color: #64748B;
+  font-size: 34rpx;
+  line-height: 1;
+  padding: 0 8rpx;
+}
+.duration-content {
+  margin-top: 24rpx;
+}
+.duration-summary {
+  display: flex;
+  gap: 16rpx;
+  margin-bottom: 22rpx;
+}
+.duration-summary-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20rpx 10rpx;
+  border-radius: 14rpx;
+  background: #F1F5F9;
+}
+.duration-summary-label {
+  color: #64748B;
+  font-size: 24rpx;
+}
+.duration-summary-value {
+  color: #159B68;
+  font-size: 30rpx;
+  font-weight: 700;
+  margin-top: 8rpx;
+}
+.duration-record-title {
+  color: #0F172A;
+  font-size: 26rpx;
+  font-weight: 700;
+  margin-bottom: 8rpx;
+}
+.duration-record {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid #F1F5F9;
+}
+.duration-record:last-child {
+  border-bottom: none;
+}
+.duration-record-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.duration-record-name {
+  color: #0F172A;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+.duration-record-time {
+  color: #64748B;
+  font-size: 22rpx;
+  margin-top: 6rpx;
+}
+.duration-record-value {
+  color: #159B68;
+  font-size: 26rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.duration-empty {
+  color: #94A3B8;
+  font-size: 24rpx;
+  padding: 18rpx 0;
+}

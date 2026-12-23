@@ -387,27 +387,18 @@ exports.main = async (event) => {
       const now = Date.now();
       const user = await getOrCreateUser(OPENID);
       const scope = payload.scope || 'personal';
-      if (scope !== 'personal' && scope !== 'team') {
-        throw new Error('任务类型无效');
-      }
-      const resolvedAssigneeId =
-        scope === 'team' ? payload.assigneeId || OPENID : OPENID;
+      if (scope !== 'personal' && scope !== 'team') throw new Error('任务类型无效');
+      const resolvedAssigneeId = scope === 'team' ? payload.assigneeId || OPENID : OPENID;
+      let targetTeam = null;
 
-      // 团队任务创建与编辑均要求操作者是目标团队管理员，
-      // 且负责人必须是该团队当前成员。
       if (scope === 'team') {
         if (!payload.teamId) throw new Error('请选择所属团队');
         const targetTeamRes = await db.collection('teams').doc(payload.teamId).get();
-        const targetTeam = targetTeamRes.data;
+        targetTeam = targetTeamRes.data;
         if (!targetTeam) throw new Error('所属团队不存在');
         const members = targetTeam.members || [];
-        if (!members.some((member) => member.id === OPENID)) {
-          throw new Error('您不是该团队成员，无权创建或编辑团队任务');
-        }
-        const isTargetTeamManager = isTeamAdmin(targetTeam, OPENID);
-        if (!payload.id && !isTargetTeamManager) {
-          throw new Error('仅团队创建者或管理员可以创建团队任务');
-        }
+        if (!members.some((member) => member.id === OPENID)) throw new Error('您不是该团队成员，无权创建或编辑团队任务');
+        if (!payload.id && !isTeamAdmin(targetTeam, OPENID)) throw new Error('仅团队创建者或管理员可以创建团队任务');
         if (!resolvedAssigneeId || !members.some((member) => member.id === resolvedAssigneeId)) {
           throw new Error('任务负责人必须是该团队的现有成员');
         }
@@ -415,59 +406,43 @@ exports.main = async (event) => {
 
       if (payload.id) {
         const { task: existing } = await assertTaskAccess(payload.id, OPENID, 'edit');
-        if (scope === 'team' && existing.teamId !== payload.teamId) {
-          const targetTeamRes = await db.collection('teams').doc(payload.teamId).get();
-          if (!targetTeamRes.data || !isTeamAdmin(targetTeamRes.data, OPENID)) {
-            throw new Error('将任务转移到其他团队，仅目标团队创建者或管理员可以操作');
-          }
+        if (scope === 'team' && existing.teamId !== payload.teamId && !isTeamAdmin(targetTeam, OPENID)) {
+          throw new Error('将任务转移到其他团队，仅目标团队创建者或管理员可以操作');
         }
-        const dueChanged =
-          existing.dueAt !== payload.dueAt ||
-          existing.remindMinutes !== payload.remindMinutes;
+        const dueChanged = existing.dueAt !== payload.dueAt || existing.remindMinutes !== payload.remindMinutes;
         const overdueSettingChanged = existing.overdueRemind !== payload.overdueRemind;
         const scheduleChanged = dueChanged || overdueSettingChanged;
         const reminderCycle = (existing.reminderCycle || 0) + (scheduleChanged ? 1 : 0);
 
-        // 团队任务耗时统计：只从本次可确认的指派时间开始记录，不推测旧任务历史。
         let firstAssignedAt = existing.firstAssignedAt || 0;
         let assignmentHistory = Array.isArray(existing.assignmentHistory) ? [...existing.assignmentHistory] : [];
         if (scope === 'team') {
           const previousAssigneeId = existing.scope === 'team' ? existing.assigneeId : '';
           const assigneeChanged = previousAssigneeId !== resolvedAssigneeId || existing.scope !== 'team';
+          const assigneeName = ((targetTeam.members || []).find((member) => member.id === resolvedAssigneeId) || {}).name || '团队成员';
           if (!firstAssignedAt) firstAssignedAt = now;
           if (assigneeChanged) {
             const activeIndex = assignmentHistory.findIndex((item) => !item.endedAt);
             if (activeIndex !== -1) {
+              const active = assignmentHistory[activeIndex];
               assignmentHistory[activeIndex] = {
-                ...assignmentHistory[activeIndex],
+                ...active,
                 endedAt: now,
-                durationMs: Math.max(0, now - assignmentHistory[activeIndex].assignedAt),
+                durationMs: Math.max(0, now - active.assignedAt),
                 endReason: 'reassigned'
               };
             }
             if (existing.status !== 'done') {
               assignmentHistory.push({
-                assigneeId: resolvedAssigneeId,
-            firstAssignedAt: scope === 'team' ? firstAssignedAt : 0,
-            assignmentHistory: scope === 'team' ? assignmentHistory : [],
-                assigneeName: (targetTeamRes.data.members || []).find((member) => member.id === resolvedAssigneeId)?.name || '团队成员',
-                assignedBy: OPENID,
-                assignedAt: now,
-                endedAt: 0,
-                durationMs: 0,
-                endReason: ''
+                assigneeId: resolvedAssigneeId, assigneeName, assignedBy: OPENID,
+                assignedAt: now, endedAt: 0, durationMs: 0, endReason: ''
               });
             }
           } else if (!assignmentHistory.length && existing.status !== 'done') {
-            // 旧任务只从首次可确认的后续编辑时刻开始统计。
+            // 旧任务仅从首次可确认的本次编辑开始统计，不补造过去的指派时间。
             assignmentHistory.push({
-              assigneeId: resolvedAssigneeId,
-              assigneeName: (targetTeamRes.data.members || []).find((member) => member.id === resolvedAssigneeId)?.name || '团队成员',
-              assignedBy: OPENID,
-              assignedAt: now,
-              endedAt: 0,
-              durationMs: 0,
-              endReason: ''
+              assigneeId: resolvedAssigneeId, assigneeName, assignedBy: OPENID,
+              assignedAt: now, endedAt: 0, durationMs: 0, endReason: ''
             });
           }
         }
@@ -479,6 +454,8 @@ exports.main = async (event) => {
             scope,
             teamId: scope === 'team' ? payload.teamId : '',
             assigneeId: resolvedAssigneeId,
+            firstAssignedAt: scope === 'team' ? firstAssignedAt : 0,
+            assignmentHistory: scope === 'team' ? assignmentHistory : [],
             priority: payload.priority,
             dueAt: payload.dueAt,
             remindMinutes: payload.remindMinutes,
@@ -497,6 +474,9 @@ exports.main = async (event) => {
         return { id: payload.id };
       }
 
+      const initialAssigneeName = scope === 'team'
+        ? ((targetTeam.members || []).find((member) => member.id === resolvedAssigneeId) || {}).name || user.name
+        : user.name;
       const addRes = await db.collection('tasks').add({
         data: {
           title: payload.title,
@@ -506,13 +486,8 @@ exports.main = async (event) => {
           assigneeId: resolvedAssigneeId,
           firstAssignedAt: scope === 'team' ? now : 0,
           assignmentHistory: scope === 'team' ? [{
-            assigneeId: resolvedAssigneeId,
-            assigneeName: scope === 'team' ? ((targetTeamRes && targetTeamRes.data.members || []).find((member) => member.id === resolvedAssigneeId) || {}).name || user.name : user.name,
-            assignedBy: OPENID,
-            assignedAt: now,
-            endedAt: 0,
-            durationMs: 0,
-            endReason: ''
+            assigneeId: resolvedAssigneeId, assigneeName: initialAssigneeName, assignedBy: OPENID,
+            assignedAt: now, endedAt: 0, durationMs: 0, endReason: ''
           }] : [],
           completionHistory: [],
           creatorId: OPENID,
@@ -533,19 +508,13 @@ exports.main = async (event) => {
       if (scope === 'team' && resolvedAssigneeId && resolvedAssigneeId !== OPENID) {
         await db.collection('notifications').add({
           data: {
-            userId: resolvedAssigneeId,
-            type: 'team',
-            title: '收到新的团队任务指派',
+            userId: resolvedAssigneeId, type: 'team', title: '收到新的团队任务指派',
             content: `${user.name} 在团队中指派给你：${payload.title}`,
-            taskId: addRes._id,
-            read: false,
-            createdAt: now
+            taskId: addRes._id, read: false, createdAt: now
           }
         });
-
         await sendTaskSubscribe(
-          resolvedAssigneeId,
-          TEMPLATE_TASK_ASSIGNMENT,
+          resolvedAssigneeId, TEMPLATE_TASK_ASSIGNMENT,
           {
             thing1: { value: trimSubscribeValue(payload.title) },
             name2: { value: trimSubscribeValue(user.name, 10) },

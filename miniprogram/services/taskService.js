@@ -361,7 +361,8 @@ async function updateTaskStatus(id, status) {
         cycleStartedAt: task.firstAssignedAt || 0,
         durationMs: task.firstAssignedAt ? Math.max(0, now - task.firstAssignedAt) : 0
       });
-    } else if (reopened && task.firstAssignedAt) {
+    } else if (reopened) {
+      if (!task.firstAssignedAt) task.firstAssignedAt = now;
       const team = storage.getTeams().find((item) => item.id === task.teamId);
       const member = team && (team.members || []).find((item) => item.id === task.assigneeId);
       task.assignmentHistory.push({

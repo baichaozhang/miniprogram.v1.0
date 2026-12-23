@@ -142,6 +142,10 @@ Page({
   },
 
   onCreateTeamTask() {
+    if (!this.data.team || !this.data.team.canManage) {
+      wx.showToast({ title: '仅团队创建者或管理员可以创建团队任务', icon: 'none' });
+      return;
+    }
     wx.navigateTo({
       url: `/pages/task-form/task-form?scope=team&teamId=${this.data.teamId}`
     });

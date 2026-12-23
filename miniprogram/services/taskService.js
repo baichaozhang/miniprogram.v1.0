@@ -207,11 +207,19 @@ async function saveTask(taskData) {
     const idx = tasks.findIndex((t) => t.id === taskData.id);
     if (idx !== -1) {
       const dueChanged = tasks[idx].dueAt !== taskData.dueAt || tasks[idx].remindMinutes !== taskData.remindMinutes;
+      const overdueSettingChanged = tasks[idx].overdueRemind !== taskData.overdueRemind;
+      const scheduleChanged = dueChanged || overdueSettingChanged;
       tasks[idx] = {
         ...tasks[idx],
         ...taskData,
         reminded: dueChanged ? false : tasks[idx].reminded,
-        overdueNotified: dueChanged ? false : tasks[idx].overdueNotified,
+        overdueNotified: scheduleChanged ? false : tasks[idx].overdueNotified,
+        reminderNotificationSent: dueChanged ? false : tasks[idx].reminderNotificationSent,
+        overdueNotificationSent: scheduleChanged ? false : tasks[idx].overdueNotificationSent,
+        reminderSubscribeSent: dueChanged ? false : tasks[idx].reminderSubscribeSent,
+        overdueSubscribeSent: scheduleChanged ? false : tasks[idx].overdueSubscribeSent,
+        reminderCycle: (tasks[idx].reminderCycle || 0) + (scheduleChanged ? 1 : 0),
+        reminderLockUntil: scheduleChanged ? 0 : tasks[idx].reminderLockUntil || 0,
         updatedAt: now
       };
       storage.saveTasks(tasks);
@@ -270,7 +278,18 @@ async function updateTaskStatus(id, status) {
   const tasks = storage.getTasks();
   const idx = tasks.findIndex((t) => t.id === id);
   if (idx !== -1) {
+    const reopened = tasks[idx].status === 'done' && status !== 'done';
     tasks[idx].status = status;
+    if (reopened) {
+      tasks[idx].reminded = false;
+      tasks[idx].overdueNotified = false;
+      tasks[idx].reminderNotificationSent = false;
+      tasks[idx].overdueNotificationSent = false;
+      tasks[idx].reminderSubscribeSent = false;
+      tasks[idx].overdueSubscribeSent = false;
+      tasks[idx].reminderCycle = (tasks[idx].reminderCycle || 0) + 1;
+      tasks[idx].reminderLockUntil = 0;
+    }
     tasks[idx].updatedAt = Date.now();
     storage.saveTasks(tasks);
     return tasks[idx];

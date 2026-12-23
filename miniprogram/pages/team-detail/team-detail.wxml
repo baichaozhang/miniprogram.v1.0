@@ -62,7 +62,7 @@
   <!-- 团队任务列表 -->
   <view class="row-between section-bar">
     <text class="section-title">团队任务 ({{tasks.length}})</text>
-    <text class="new-task-link" bindtap="onCreateTeamTask">+ 分配团队任务</text>
+    <text wx:if="{{team.canManage}}" class="new-task-link" bindtap="onCreateTeamTask">+ 分配团队任务</text>
   </view>
 
   <view wx:if="{{tasks.length > 0}}">

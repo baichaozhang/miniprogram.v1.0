@@ -285,11 +285,24 @@ button.btn-danger:not([size='mini']),
 .duration-title {
   margin-bottom: 0;
 }
+.duration-arrow-wrap {
+  width: 32rpx;
+  height: 32rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
 .duration-arrow {
-  color: #64748B;
-  font-size: 34rpx;
-  line-height: 1;
-  padding: 0 8rpx;
+  width: 12rpx;
+  height: 12rpx;
+  border-right: 2rpx solid #64748B;
+  border-bottom: 2rpx solid #64748B;
+  transform: translateY(-3rpx) rotate(45deg);
+  transition: transform 0.2s ease;
+}
+.duration-arrow-open {
+  transform: translateY(3rpx) rotate(225deg);
 }
 .duration-content {
   margin-top: 24rpx;

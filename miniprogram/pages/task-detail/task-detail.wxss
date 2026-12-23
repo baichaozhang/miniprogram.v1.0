@@ -275,7 +275,6 @@ button.btn-danger:not([size='mini']),
 .duration-section {
   margin-top: 20rpx;
   padding-top: 24rpx;
-  border-top: 1rpx solid #F1F5F9;
 }
 .duration-toggle {
   display: flex;

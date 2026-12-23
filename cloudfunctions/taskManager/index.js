@@ -539,6 +539,21 @@ exports.main = async (event) => {
       let assignmentHistory = Array.isArray(task.assignmentHistory) ? [...task.assignmentHistory] : [];
       let completionHistory = Array.isArray(task.completionHistory) ? [...task.completionHistory] : [];
       if (task.scope === 'team') {
+        if (!task.firstAssignedAt && task.status !== 'done') {
+          // 旧任务从本次可确认的状态操作开始记录，不补造历史时间。
+          task.firstAssignedAt = now;
+          const teamRes = await db.collection('teams').doc(task.teamId).get();
+          const member = (teamRes.data.members || []).find((item) => item.id === task.assigneeId);
+          assignmentHistory.push({
+            assigneeId: task.assigneeId,
+            assigneeName: member ? member.name : '团队成员',
+            assignedBy: OPENID,
+            assignedAt: now,
+            endedAt: 0,
+            durationMs: 0,
+            endReason: ''
+          });
+        }
         if (payload.status === 'done' && task.status !== 'done') {
           const activeIndex = assignmentHistory.findIndex((item) => !item.endedAt);
           if (activeIndex !== -1) {
@@ -576,6 +591,7 @@ exports.main = async (event) => {
       await db.collection('tasks').doc(payload.id).update({
         data: {
           status: payload.status,
+          firstAssignedAt: task.scope === 'team' ? (task.firstAssignedAt || 0) : task.firstAssignedAt,
           assignmentHistory: task.scope === 'team' ? assignmentHistory : task.assignmentHistory,
           completionHistory: task.scope === 'team' ? completionHistory : task.completionHistory,
           completedAt: payload.status === 'done' && task.status !== 'done'

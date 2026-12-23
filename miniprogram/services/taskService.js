@@ -724,14 +724,23 @@ async function leaveTeam(teamId) {
   storage.saveTeams(teams);
 
   if (teams[idx].creatorId) {
-    const nextTasks = storage.getTasks().map((t) =>
-      t.scope === 'team' &&
-      t.teamId === teamId &&
-      t.assigneeId === currentUser.id &&
-      t.status !== 'done'
-        ? { ...t, assigneeId: teams[idx].creatorId, updatedAt: Date.now() }
-        : t
-    );
+    const now = Date.now();
+    const creator = (teams[idx].members || []).find((member) => member.id === teams[idx].creatorId);
+    const nextTasks = storage.getTasks().map((task) => {
+      if (task.scope !== 'team' || task.teamId !== teamId || task.assigneeId !== currentUser.id || task.status === 'done') return task;
+      const history = Array.isArray(task.assignmentHistory) ? [...task.assignmentHistory] : [];
+      const activeIndex = history.findIndex((item) => !item.endedAt);
+      if (activeIndex !== -1) {
+        const active = history[activeIndex];
+        history[activeIndex] = { ...active, endedAt: now, durationMs: Math.max(0, now - active.assignedAt), endReason: 'reassigned' };
+      }
+      history.push({
+        assigneeId: teams[idx].creatorId,
+        assigneeName: creator ? creator.name : teams[idx].creatorName || '团队创建者',
+        assignedBy: currentUser.id, assignedAt: now, endedAt: 0, durationMs: 0, endReason: ''
+      });
+      return { ...task, assigneeId: teams[idx].creatorId, firstAssignedAt: task.firstAssignedAt || now, assignmentHistory: history, updatedAt: now };
+    });
     storage.saveTasks(nextTasks);
   }
   return true;

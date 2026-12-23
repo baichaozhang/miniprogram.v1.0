@@ -962,17 +962,40 @@ exports.main = async (event) => {
       });
 
       if (team.creatorId) {
-        await db
-          .collection('tasks')
-          .where({
-            scope: 'team',
-            teamId: team._id,
-            assigneeId: OPENID,
-            status: _.neq('done')
-          })
-          .update({
-            data: { assigneeId: team.creatorId, updatedAt: Date.now() }
+        const now = Date.now();
+        const assignedTasks = await db.collection('tasks').where({
+          scope: 'team', teamId: team._id, assigneeId: OPENID, status: _.neq('done')
+        }).get();
+        const creator = (team.members || []).find((member) => member.id === team.creatorId);
+        for (const task of assignedTasks.data || []) {
+          const history = Array.isArray(task.assignmentHistory) ? [...task.assignmentHistory] : [];
+          const activeIndex = history.findIndex((item) => !item.endedAt);
+          if (activeIndex !== -1) {
+            const active = history[activeIndex];
+            history[activeIndex] = {
+              ...active, endedAt: now,
+              durationMs: Math.max(0, now - active.assignedAt),
+              endReason: 'reassigned'
+            };
+          }
+          history.push({
+            assigneeId: team.creatorId,
+            assigneeName: creator ? creator.name : team.creatorName || '团队创建者',
+            assignedBy: OPENID,
+            assignedAt: now,
+            endedAt: 0,
+            durationMs: 0,
+            endReason: ''
           });
+          await db.collection('tasks').doc(task._id).update({
+            data: {
+              assigneeId: team.creatorId,
+              firstAssignedAt: task.firstAssignedAt || now,
+              assignmentHistory: history,
+              updatedAt: now
+            }
+          });
+        }
       }
 
       return { ok: true };

@@ -428,6 +428,50 @@ exports.main = async (event) => {
         const scheduleChanged = dueChanged || overdueSettingChanged;
         const reminderCycle = (existing.reminderCycle || 0) + (scheduleChanged ? 1 : 0);
 
+        // 团队任务耗时统计：只从本次可确认的指派时间开始记录，不推测旧任务历史。
+        let firstAssignedAt = existing.firstAssignedAt || 0;
+        let assignmentHistory = Array.isArray(existing.assignmentHistory) ? [...existing.assignmentHistory] : [];
+        if (scope === 'team') {
+          const previousAssigneeId = existing.scope === 'team' ? existing.assigneeId : '';
+          const assigneeChanged = previousAssigneeId !== resolvedAssigneeId || existing.scope !== 'team';
+          if (!firstAssignedAt) firstAssignedAt = now;
+          if (assigneeChanged) {
+            const activeIndex = assignmentHistory.findIndex((item) => !item.endedAt);
+            if (activeIndex !== -1) {
+              assignmentHistory[activeIndex] = {
+                ...assignmentHistory[activeIndex],
+                endedAt: now,
+                durationMs: Math.max(0, now - assignmentHistory[activeIndex].assignedAt),
+                endReason: 'reassigned'
+              };
+            }
+            if (existing.status !== 'done') {
+              assignmentHistory.push({
+                assigneeId: resolvedAssigneeId,
+            firstAssignedAt: scope === 'team' ? firstAssignedAt : 0,
+            assignmentHistory: scope === 'team' ? assignmentHistory : [],
+                assigneeName: (targetTeamRes.data.members || []).find((member) => member.id === resolvedAssigneeId)?.name || '团队成员',
+                assignedBy: OPENID,
+                assignedAt: now,
+                endedAt: 0,
+                durationMs: 0,
+                endReason: ''
+              });
+            }
+          } else if (!assignmentHistory.length && existing.status !== 'done') {
+            // 旧任务只从首次可确认的后续编辑时刻开始统计。
+            assignmentHistory.push({
+              assigneeId: resolvedAssigneeId,
+              assigneeName: (targetTeamRes.data.members || []).find((member) => member.id === resolvedAssigneeId)?.name || '团队成员',
+              assignedBy: OPENID,
+              assignedAt: now,
+              endedAt: 0,
+              durationMs: 0,
+              endReason: ''
+            });
+          }
+        }
+
         await db.collection('tasks').doc(payload.id).update({
           data: {
             title: payload.title,
@@ -460,6 +504,17 @@ exports.main = async (event) => {
           scope,
           teamId: scope === 'team' ? payload.teamId : '',
           assigneeId: resolvedAssigneeId,
+          firstAssignedAt: scope === 'team' ? now : 0,
+          assignmentHistory: scope === 'team' ? [{
+            assigneeId: resolvedAssigneeId,
+            assigneeName: scope === 'team' ? ((targetTeamRes && targetTeamRes.data.members || []).find((member) => member.id === resolvedAssigneeId) || {}).name || user.name : user.name,
+            assignedBy: OPENID,
+            assignedAt: now,
+            endedAt: 0,
+            durationMs: 0,
+            endReason: ''
+          }] : [],
+          completionHistory: [],
           creatorId: OPENID,
           creatorName: user.name,
           priority: payload.priority || 'medium',
@@ -512,9 +567,48 @@ exports.main = async (event) => {
       const now = Date.now();
       const reopened = task.status === 'done' && payload.status !== 'done';
       const reminderCycle = (task.reminderCycle || 0) + (reopened ? 1 : 0);
+      let assignmentHistory = Array.isArray(task.assignmentHistory) ? [...task.assignmentHistory] : [];
+      let completionHistory = Array.isArray(task.completionHistory) ? [...task.completionHistory] : [];
+      if (task.scope === 'team') {
+        if (payload.status === 'done' && task.status !== 'done') {
+          const activeIndex = assignmentHistory.findIndex((item) => !item.endedAt);
+          if (activeIndex !== -1) {
+            const active = assignmentHistory[activeIndex];
+            assignmentHistory[activeIndex] = {
+              ...active,
+              endedAt: now,
+              durationMs: Math.max(0, now - active.assignedAt),
+              endReason: 'completed'
+            };
+          }
+          completionHistory.push({
+            completedAt: now,
+            completedBy: OPENID,
+            cycleStartedAt: task.firstAssignedAt || 0,
+            durationMs: task.firstAssignedAt ? Math.max(0, now - task.firstAssignedAt) : 0
+          });
+        } else if (reopened) {
+          // 重新打开后开始新的负责人处理区间，保留此前所有完成和指派记录。
+          const teamRes = await db.collection('teams').doc(task.teamId).get();
+          const member = (teamRes.data.members || []).find((item) => item.id === task.assigneeId);
+          if (task.firstAssignedAt) {
+            assignmentHistory.push({
+              assigneeId: task.assigneeId,
+              assigneeName: member ? member.name : '团队成员',
+              assignedBy: OPENID,
+              assignedAt: now,
+              endedAt: 0,
+              durationMs: 0,
+              endReason: ''
+            });
+          }
+        }
+      }
       await db.collection('tasks').doc(payload.id).update({
         data: {
           status: payload.status,
+          assignmentHistory: task.scope === 'team' ? assignmentHistory : task.assignmentHistory,
+          completionHistory: task.scope === 'team' ? completionHistory : task.completionHistory,
           completedAt: payload.status === 'done' && task.status !== 'done'
             ? now
             : reopened

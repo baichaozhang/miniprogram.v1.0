@@ -575,6 +575,7 @@ exports.main = async (event) => {
           // 重新打开后开始新的负责人处理区间，保留此前所有完成和指派记录。
           const teamRes = await db.collection('teams').doc(task.teamId).get();
           const member = (teamRes.data.members || []).find((item) => item.id === task.assigneeId);
+          if (!task.firstAssignedAt) task.firstAssignedAt = now;
           if (task.firstAssignedAt) {
             assignmentHistory.push({
               assigneeId: task.assigneeId,

@@ -264,7 +264,7 @@ async function saveTask(taskData) {
       let assignmentHistory = Array.isArray(existing.assignmentHistory) ? [...existing.assignmentHistory] : [];
       if (scope === 'team') {
         const changed = existing.scope !== 'team' || existing.assigneeId !== assigneeId;
-        if (!firstAssignedAt) firstAssignedAt = now;
+        if (!firstAssignedAt && existing.status !== 'done') firstAssignedAt = now;
         if (changed) {
           const activeIndex = assignmentHistory.findIndex((item) => !item.endedAt);
           if (activeIndex !== -1) {

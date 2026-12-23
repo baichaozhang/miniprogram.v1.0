@@ -57,10 +57,9 @@
       <text class="info-label">逾期自动提醒</text>
       <text class="info-val">{{task.overdueRemind ? '已开启' : '未开启'}}</text>
     </view>
-  </view>
 
-  <view class="card" wx:if="{{task.scope === 'team' && task.durationStats}}">
-    <view class="duration-toggle" bindtap="onToggleDurationStats">
+    <view wx:if="{{task.scope === 'team' && task.durationStats}}" class="duration-section">
+      <view class="duration-toggle" bindtap="onToggleDurationStats">
       <text class="card-title duration-title">任务耗时统计</text>
       <text class="duration-arrow">{{showDurationStats ? '⌃' : '⌄'}}</text>
     </view>
@@ -86,6 +85,7 @@
         </view>
       </view>
       <view wx:else class="duration-empty">暂无可追溯的负责人处理记录</view>
+      </view>
     </view>
   </view>
 

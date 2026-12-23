@@ -339,6 +339,17 @@ async function updateTaskStatus(id, status) {
   if (task.scope === 'team') {
     task.assignmentHistory = Array.isArray(task.assignmentHistory) ? task.assignmentHistory : [];
     task.completionHistory = Array.isArray(task.completionHistory) ? task.completionHistory : [];
+    if (!task.firstAssignedAt && task.status !== 'done') {
+      // 旧任务从本次可确认的状态操作开始记录，不补造历史时间。
+      task.firstAssignedAt = now;
+      const team = storage.getTeams().find((item) => item.id === task.teamId);
+      const member = team && (team.members || []).find((item) => item.id === task.assigneeId);
+      task.assignmentHistory.push({
+        assigneeId: task.assigneeId, assigneeName: member ? member.name : '团队成员',
+        assignedBy: storage.getCurrentUser().id, assignedAt: now,
+        endedAt: 0, durationMs: 0, endReason: ''
+      });
+    }
     if (newlyCompleted) {
       const activeIndex = task.assignmentHistory.findIndex((item) => !item.endedAt);
       if (activeIndex !== -1) {

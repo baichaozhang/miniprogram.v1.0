@@ -23,6 +23,46 @@ const REMINDER_LABELS = {
   '1440': '提前1天'
 };
 
+function formatDuration(durationMs) {
+  const totalMinutes = Math.max(0, Math.floor((Number(durationMs) || 0) / 60000));
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) return minutes ? `${days}天${hours}小时${minutes}分钟` : hours ? `${days}天${hours}小时` : `${days}天`;
+  if (hours > 0) return minutes ? `${hours}小时${minutes}分钟` : `${hours}小时`;
+  return `${minutes}分钟`;
+}
+
+function buildTaskDurationStats(task) {
+  if (task.scope !== 'team') return null;
+  const history = Array.isArray(task.assignmentHistory) ? task.assignmentHistory : [];
+  const completions = Array.isArray(task.completionHistory) ? task.completionHistory : [];
+  const firstAssignedAt = Number(task.firstAssignedAt) || 0;
+  const endAt = task.status === 'done'
+    ? (Number(task.completedAt) || (completions.length ? completions[completions.length - 1].completedAt : 0))
+    : Date.now();
+  const totalDurationMs = firstAssignedAt && endAt >= firstAssignedAt ? endAt - firstAssignedAt : 0;
+  let changeCount = 0;
+  for (let i = 1; i < history.length; i += 1) {
+    if (history[i].assigneeId !== history[i - 1].assigneeId) changeCount += 1;
+  }
+  const records = history.map((item) => {
+    const durationMs = Number(item.durationMs) || (item.endedAt ? Math.max(0, item.endedAt - item.assignedAt) : Math.max(0, Date.now() - item.assignedAt));
+    return {
+      ...item,
+      durationText: formatDuration(durationMs),
+      timeRangeText: `${formatDateTime(item.assignedAt)} - ${item.endedAt ? formatDateTime(item.endedAt) : '进行中'}`,
+      isActive: !item.endedAt
+    };
+  }).reverse();
+  return {
+    totalDurationText: firstAssignedAt ? formatDuration(totalDurationMs) : '暂无历史数据',
+    changeCount,
+    records,
+    hasHistory: Boolean(firstAssignedAt || history.length || completions.length)
+  };
+}
+
 function enrichTask(task, teams) {
   const currentUser = storage.getCurrentUser();
   const team = task.scope === 'team' ? teams.find((t) => t.id === task.teamId) : null;
@@ -111,7 +151,8 @@ function enrichTask(task, teams) {
     priorityClass: priorityInfo.className,
     statusLabel: statusInfo.label,
     statusClass: statusInfo.className,
-    reminderLabel: REMINDER_LABELS[String(task.remindMinutes)] || '提前30分钟'
+    reminderLabel: REMINDER_LABELS[String(task.remindMinutes)] || '提前30分钟',
+    durationStats: buildTaskDurationStats(task)
   };
 }
 
@@ -200,31 +241,55 @@ async function getTaskById(id) {
 }
 
 async function saveTask(taskData) {
-  if (env.useCloud) {
-    return callCloud('saveTask', taskData);
-  }
-
+  if (env.useCloud) return callCloud('saveTask', taskData);
   const tasks = storage.getTasks();
   const currentUser = storage.getCurrentUser();
+  const teams = storage.getTeams();
   const now = Date.now();
+  const scope = taskData.scope || 'personal';
+  const assigneeId = scope === 'team' ? (taskData.assigneeId || currentUser.id) : currentUser.id;
+  const team = scope === 'team' ? teams.find((item) => item.id === taskData.teamId) : null;
+  const assigneeName = team
+    ? ((team.members || []).find((member) => member.id === assigneeId) || {}).name || '团队成员'
+    : currentUser.name;
 
   if (taskData.id) {
-    const idx = tasks.findIndex((t) => t.id === taskData.id);
+    const idx = tasks.findIndex((item) => item.id === taskData.id);
     if (idx !== -1) {
-      const dueChanged = tasks[idx].dueAt !== taskData.dueAt || tasks[idx].remindMinutes !== taskData.remindMinutes;
-      const overdueSettingChanged = tasks[idx].overdueRemind !== taskData.overdueRemind;
+      const existing = tasks[idx];
+      const dueChanged = existing.dueAt !== taskData.dueAt || existing.remindMinutes !== taskData.remindMinutes;
+      const overdueSettingChanged = existing.overdueRemind !== taskData.overdueRemind;
       const scheduleChanged = dueChanged || overdueSettingChanged;
+      let firstAssignedAt = existing.firstAssignedAt || 0;
+      let assignmentHistory = Array.isArray(existing.assignmentHistory) ? [...existing.assignmentHistory] : [];
+      if (scope === 'team') {
+        const changed = existing.scope !== 'team' || existing.assigneeId !== assigneeId;
+        if (!firstAssignedAt && existing.status !== 'done') firstAssignedAt = now;
+        if (changed) {
+          const activeIndex = assignmentHistory.findIndex((item) => !item.endedAt);
+          if (activeIndex !== -1) {
+            const active = assignmentHistory[activeIndex];
+            assignmentHistory[activeIndex] = { ...active, endedAt: now, durationMs: Math.max(0, now - active.assignedAt), endReason: 'reassigned' };
+          }
+          if (existing.status !== 'done') {
+            assignmentHistory.push({ assigneeId, assigneeName, assignedBy: currentUser.id, assignedAt: now, endedAt: 0, durationMs: 0, endReason: '' });
+          }
+        } else if (!assignmentHistory.length && existing.status !== 'done') {
+          assignmentHistory.push({ assigneeId, assigneeName, assignedBy: currentUser.id, assignedAt: now, endedAt: 0, durationMs: 0, endReason: '' });
+        }
+      }
       tasks[idx] = {
-        ...tasks[idx],
-        ...taskData,
-        reminded: dueChanged ? false : tasks[idx].reminded,
-        overdueNotified: scheduleChanged ? false : tasks[idx].overdueNotified,
-        reminderNotificationSent: dueChanged ? false : tasks[idx].reminderNotificationSent,
-        overdueNotificationSent: scheduleChanged ? false : tasks[idx].overdueNotificationSent,
-        reminderSubscribeSent: dueChanged ? false : tasks[idx].reminderSubscribeSent,
-        overdueSubscribeSent: scheduleChanged ? false : tasks[idx].overdueSubscribeSent,
-        reminderCycle: (tasks[idx].reminderCycle || 0) + (scheduleChanged ? 1 : 0),
-        reminderLockUntil: scheduleChanged ? 0 : tasks[idx].reminderLockUntil || 0,
+        ...existing, ...taskData, assigneeId,
+        firstAssignedAt: scope === 'team' ? firstAssignedAt : 0,
+        assignmentHistory: scope === 'team' ? assignmentHistory : [],
+        reminded: dueChanged ? false : existing.reminded,
+        overdueNotified: scheduleChanged ? false : existing.overdueNotified,
+        reminderNotificationSent: dueChanged ? false : existing.reminderNotificationSent,
+        overdueNotificationSent: scheduleChanged ? false : existing.overdueNotificationSent,
+        reminderSubscribeSent: dueChanged ? false : existing.reminderSubscribeSent,
+        overdueSubscribeSent: scheduleChanged ? false : existing.overdueSubscribeSent,
+        reminderCycle: (existing.reminderCycle || 0) + (scheduleChanged ? 1 : 0),
+        reminderLockUntil: scheduleChanged ? 0 : existing.reminderLockUntil || 0,
         updatedAt: now
       };
       storage.saveTasks(tasks);
@@ -233,80 +298,96 @@ async function saveTask(taskData) {
   }
 
   const newTask = {
-    id: `task_${now}`,
-    title: taskData.title,
-    description: taskData.description || '',
-    scope: taskData.scope || 'personal',
-    teamId: taskData.scope === 'team' ? taskData.teamId : '',
-    assigneeId: taskData.scope === 'team' ? (taskData.assigneeId || currentUser.id) : currentUser.id,
-    creatorId: currentUser.id,
-    creatorName: currentUser.name,
-    priority: taskData.priority || 'medium',
-    status: taskData.status || 'todo',
+    id: `task_${now}`, title: taskData.title, description: taskData.description || '',
+    scope, teamId: scope === 'team' ? taskData.teamId : '', assigneeId,
+    firstAssignedAt: scope === 'team' ? now : 0,
+    assignmentHistory: scope === 'team' ? [{
+      assigneeId, assigneeName, assignedBy: currentUser.id,
+      assignedAt: now, endedAt: 0, durationMs: 0, endReason: ''
+    }] : [],
+    completionHistory: [],
+    creatorId: currentUser.id, creatorName: currentUser.name,
+    priority: taskData.priority || 'medium', status: taskData.status || 'todo',
     dueAt: taskData.dueAt,
     remindMinutes: taskData.remindMinutes !== undefined ? taskData.remindMinutes : 30,
     overdueRemind: taskData.overdueRemind !== undefined ? taskData.overdueRemind : true,
-    reminded: false,
-    overdueNotified: false,
-    comments: [],
-    createdAt: now,
-    updatedAt: now
+    reminded: false, overdueNotified: false, comments: [], createdAt: now, updatedAt: now
   };
-
   tasks.unshift(newTask);
   storage.saveTasks(tasks);
-
-  // 如果是团队任务且指派给他人，生成团队通知
   if (newTask.scope === 'team') {
-    const teams = storage.getTeams();
-    const team = teams.find((t) => t.id === newTask.teamId);
     const notifs = storage.getNotifications();
     notifs.unshift({
-      id: `notif_${now}`,
-      type: 'team',
-      title: '新建团队协作任务',
+      id: `notif_${now}`, type: 'team', title: '新建团队协作任务',
       content: `在「${team ? team.name : '团队'}」中创建了任务：${newTask.title}`,
-      taskId: newTask.id,
-      read: false,
-      createdAt: now
+      taskId: newTask.id, read: false, createdAt: now
     });
     storage.saveNotifications(notifs);
   }
-
   return newTask;
 }
 
 async function updateTaskStatus(id, status) {
-  if (env.useCloud) {
-    return callCloud('updateStatus', { id, status });
-  }
+  if (env.useCloud) return callCloud('updateStatus', { id, status });
   const tasks = storage.getTasks();
-  const idx = tasks.findIndex((t) => t.id === id);
-  if (idx !== -1) {
-    const reopened = tasks[idx].status === 'done' && status !== 'done';
-    const newlyCompleted = status === 'done' && tasks[idx].status !== 'done';
-    const now = Date.now();
-    tasks[idx].status = status;
+  const idx = tasks.findIndex((item) => item.id === id);
+  if (idx === -1) return null;
+  const task = tasks[idx];
+  const reopened = task.status === 'done' && status !== 'done';
+  const newlyCompleted = status === 'done' && task.status !== 'done';
+  const now = Date.now();
+  if (task.scope === 'team') {
+    task.assignmentHistory = Array.isArray(task.assignmentHistory) ? task.assignmentHistory : [];
+    task.completionHistory = Array.isArray(task.completionHistory) ? task.completionHistory : [];
+    if (!task.firstAssignedAt && task.status !== 'done') {
+      // 旧任务从本次可确认的状态操作开始记录，不补造历史时间。
+      task.firstAssignedAt = now;
+      const team = storage.getTeams().find((item) => item.id === task.teamId);
+      const member = team && (team.members || []).find((item) => item.id === task.assigneeId);
+      task.assignmentHistory.push({
+        assigneeId: task.assigneeId, assigneeName: member ? member.name : '团队成员',
+        assignedBy: storage.getCurrentUser().id, assignedAt: now,
+        endedAt: 0, durationMs: 0, endReason: ''
+      });
+    }
     if (newlyCompleted) {
-      tasks[idx].completedAt = now;
+      const activeIndex = task.assignmentHistory.findIndex((item) => !item.endedAt);
+      if (activeIndex !== -1) {
+        const active = task.assignmentHistory[activeIndex];
+        task.assignmentHistory[activeIndex] = { ...active, endedAt: now, durationMs: Math.max(0, now - active.assignedAt), endReason: 'completed' };
+      }
+      task.completionHistory.push({
+        completedAt: now, completedBy: storage.getCurrentUser().id,
+        cycleStartedAt: task.firstAssignedAt || 0,
+        durationMs: task.firstAssignedAt ? Math.max(0, now - task.firstAssignedAt) : 0
+      });
     } else if (reopened) {
-      tasks[idx].completedAt = null;
+      if (!task.firstAssignedAt) task.firstAssignedAt = now;
+      const team = storage.getTeams().find((item) => item.id === task.teamId);
+      const member = team && (team.members || []).find((item) => item.id === task.assigneeId);
+      task.assignmentHistory.push({
+        assigneeId: task.assigneeId, assigneeName: member ? member.name : '团队成员',
+        assignedBy: storage.getCurrentUser().id, assignedAt: now,
+        endedAt: 0, durationMs: 0, endReason: ''
+      });
     }
-    if (reopened) {
-      tasks[idx].reminded = false;
-      tasks[idx].overdueNotified = false;
-      tasks[idx].reminderNotificationSent = false;
-      tasks[idx].overdueNotificationSent = false;
-      tasks[idx].reminderSubscribeSent = false;
-      tasks[idx].overdueSubscribeSent = false;
-      tasks[idx].reminderCycle = (tasks[idx].reminderCycle || 0) + 1;
-      tasks[idx].reminderLockUntil = 0;
-    }
-    tasks[idx].updatedAt = now;
-    storage.saveTasks(tasks);
-    return tasks[idx];
   }
-  return null;
+  task.status = status;
+  if (newlyCompleted) task.completedAt = now;
+  else if (reopened) task.completedAt = null;
+  if (reopened) {
+    task.reminded = false;
+    task.overdueNotified = false;
+    task.reminderNotificationSent = false;
+    task.overdueNotificationSent = false;
+    task.reminderSubscribeSent = false;
+    task.overdueSubscribeSent = false;
+    task.reminderCycle = (task.reminderCycle || 0) + 1;
+    task.reminderLockUntil = 0;
+  }
+  task.updatedAt = now;
+  storage.saveTasks(tasks);
+  return task;
 }
 
 async function toggleTaskDone(id) {
@@ -655,14 +736,23 @@ async function leaveTeam(teamId) {
   storage.saveTeams(teams);
 
   if (teams[idx].creatorId) {
-    const nextTasks = storage.getTasks().map((t) =>
-      t.scope === 'team' &&
-      t.teamId === teamId &&
-      t.assigneeId === currentUser.id &&
-      t.status !== 'done'
-        ? { ...t, assigneeId: teams[idx].creatorId, updatedAt: Date.now() }
-        : t
-    );
+    const now = Date.now();
+    const creator = (teams[idx].members || []).find((member) => member.id === teams[idx].creatorId);
+    const nextTasks = storage.getTasks().map((task) => {
+      if (task.scope !== 'team' || task.teamId !== teamId || task.assigneeId !== currentUser.id || task.status === 'done') return task;
+      const history = Array.isArray(task.assignmentHistory) ? [...task.assignmentHistory] : [];
+      const activeIndex = history.findIndex((item) => !item.endedAt);
+      if (activeIndex !== -1) {
+        const active = history[activeIndex];
+        history[activeIndex] = { ...active, endedAt: now, durationMs: Math.max(0, now - active.assignedAt), endReason: 'reassigned' };
+      }
+      history.push({
+        assigneeId: teams[idx].creatorId,
+        assigneeName: creator ? creator.name : teams[idx].creatorName || '团队创建者',
+        assignedBy: currentUser.id, assignedAt: now, endedAt: 0, durationMs: 0, endReason: ''
+      });
+      return { ...task, assigneeId: teams[idx].creatorId, firstAssignedAt: task.firstAssignedAt || now, assignmentHistory: history, updatedAt: now };
+    });
     storage.saveTasks(nextTasks);
   }
   return true;

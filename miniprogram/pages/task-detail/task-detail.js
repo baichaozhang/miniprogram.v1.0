@@ -8,6 +8,7 @@ Page({
     commentText: '',
     submittingComment: false,
     showMentionPicker: false,
+    showDurationStats: false,
     selectedMentions: [],
     statusOptions: [
       { key: 'todo', label: '待办' },
@@ -42,8 +43,13 @@ Page({
       timeText: formatDateTime(c.createdAt)
     }));
     this.setData({
-      task: { ...task, comments }
+      task: { ...task, comments },
+      showDurationStats: false
     });
+  },
+
+  onToggleDurationStats() {
+    this.setData({ showDurationStats: !this.data.showDurationStats });
   },
 
   async onChangeStatus(e) {

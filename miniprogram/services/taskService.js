@@ -23,6 +23,46 @@ const REMINDER_LABELS = {
   '1440': '提前1天'
 };
 
+function formatDuration(durationMs) {
+  const totalMinutes = Math.max(0, Math.floor((Number(durationMs) || 0) / 60000));
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) return minutes ? `${days}天${hours}小时${minutes}分钟` : hours ? `${days}天${hours}小时` : `${days}天`;
+  if (hours > 0) return minutes ? `${hours}小时${minutes}分钟` : `${hours}小时`;
+  return `${minutes}分钟`;
+}
+
+function buildTaskDurationStats(task) {
+  if (task.scope !== 'team') return null;
+  const history = Array.isArray(task.assignmentHistory) ? task.assignmentHistory : [];
+  const completions = Array.isArray(task.completionHistory) ? task.completionHistory : [];
+  const firstAssignedAt = Number(task.firstAssignedAt) || 0;
+  const endAt = task.status === 'done'
+    ? (Number(task.completedAt) || (completions.length ? completions[completions.length - 1].completedAt : 0))
+    : Date.now();
+  const totalDurationMs = firstAssignedAt && endAt >= firstAssignedAt ? endAt - firstAssignedAt : 0;
+  let changeCount = 0;
+  for (let i = 1; i < history.length; i += 1) {
+    if (history[i].assigneeId !== history[i - 1].assigneeId) changeCount += 1;
+  }
+  const records = history.map((item) => {
+    const durationMs = Number(item.durationMs) || (item.endedAt ? Math.max(0, item.endedAt - item.assignedAt) : Math.max(0, Date.now() - item.assignedAt));
+    return {
+      ...item,
+      durationText: formatDuration(durationMs),
+      timeRangeText: `${formatDateTime(item.assignedAt)} - ${item.endedAt ? formatDateTime(item.endedAt) : '进行中'}`,
+      isActive: !item.endedAt
+    };
+  }).reverse();
+  return {
+    totalDurationText: firstAssignedAt ? formatDuration(totalDurationMs) : '暂无历史数据',
+    changeCount,
+    records,
+    hasHistory: Boolean(firstAssignedAt || history.length || completions.length)
+  };
+}
+
 function enrichTask(task, teams) {
   const currentUser = storage.getCurrentUser();
   const team = task.scope === 'team' ? teams.find((t) => t.id === task.teamId) : null;
@@ -111,7 +151,8 @@ function enrichTask(task, teams) {
     priorityClass: priorityInfo.className,
     statusLabel: statusInfo.label,
     statusClass: statusInfo.className,
-    reminderLabel: REMINDER_LABELS[String(task.remindMinutes)] || '提前30分钟'
+    reminderLabel: REMINDER_LABELS[String(task.remindMinutes)] || '提前30分钟',
+    durationStats: buildTaskDurationStats(task)
   };
 }
 

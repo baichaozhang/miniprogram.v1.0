@@ -60,8 +60,10 @@
 
     <view wx:if="{{task.scope === 'team' && task.durationStats}}" class="duration-section">
       <view class="duration-toggle" bindtap="onToggleDurationStats">
-      <text class="card-title duration-title">任务耗时统计</text>
-      <text class="duration-arrow">{{showDurationStats ? '⌃' : '⌄'}}</text>
+        <text class="card-title duration-title">任务耗时统计</text>
+        <view class="duration-arrow-wrap">
+          <view class="duration-arrow {{showDurationStats ? 'duration-arrow-open' : ''}}"></view>
+        </view>
     </view>
     <view wx:if="{{showDurationStats}}" class="duration-content">
       <view class="duration-summary">

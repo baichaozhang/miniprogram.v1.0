@@ -18,6 +18,7 @@ Page({
     useCloud: env.useCloud,
     notifications: [],
     unreadCount: 0,
+    readCount: 0,
     showProfileModal: false,
     editName: '',
     editRole: '',
@@ -49,8 +50,9 @@ Page({
         typeLabel: n.type === 'overdue' ? '逾期提醒' : n.type === 'reminder' ? '到期提醒' : n.type === 'taskCompleted' ? '任务完成' : '团队动态'
       }));
       const unreadCount = list.filter((n) => !n.read).length;
+      const readCount = list.length - unreadCount;
 
-      this.setData({ notifications: list, unreadCount });
+      this.setData({ notifications: list, unreadCount, readCount });
       getApp().refreshReminderBadge();
     } catch (err) {
       console.error('加载提醒中心失败:', err);
@@ -163,6 +165,43 @@ Page({
         url: `/pages/task-detail/task-detail?id=${taskid}`
       });
     }
+  },
+
+  async onDeleteNotification(e) {
+    const { id } = e.currentTarget.dataset;
+    if (!id) return;
+    wx.showModal({
+      title: '删除通知',
+      content: '确定删除这条通知吗？删除后无法恢复。',
+      success: async (res) => {
+        if (!res.confirm) return;
+        try {
+          await reminderService.deleteNotification(id);
+          await this.loadData();
+          wx.showToast({ title: '通知已删除', icon: 'success' });
+        } catch (err) {
+          wx.showToast({ title: err.message || '删除失败，请重试', icon: 'none' });
+        }
+      }
+    });
+  },
+
+  async onClearReadNotifications() {
+    if (!this.data.readCount) return;
+    wx.showModal({
+      title: '清空已读通知',
+      content: `确定删除全部 ${this.data.readCount} 条已读通知吗？未读通知会保留，删除后无法恢复。`,
+      success: async (res) => {
+        if (!res.confirm) return;
+        try {
+          await reminderService.deleteReadNotifications();
+          await this.loadData();
+          wx.showToast({ title: '已读通知已清空', icon: 'success' });
+        } catch (err) {
+          wx.showToast({ title: err.message || '清空失败，请重试', icon: 'none' });
+        }
+      }
+    });
   },
 
   async onMarkAllRead() {

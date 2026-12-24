@@ -82,6 +82,16 @@
   color: #334155;
 }
 
+.notification-actions {
+  gap: 24rpx;
+}
+
+.clear-read {
+  font-size: 25rpx;
+  color: #64748B;
+  font-weight: 600;
+}
+
 .mark-read {
   font-size: 25rpx;
   color: #3A9D70;
@@ -120,6 +130,18 @@
 .notif-time {
   font-size: 22rpx;
   color: #94A3B8;
+}
+
+.notif-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14rpx;
+}
+
+.notif-delete {
+  font-size: 23rpx;
+  color: #DC2626;
+  padding: 6rpx 4rpx 6rpx 18rpx;
 }
 
 .notif-content {

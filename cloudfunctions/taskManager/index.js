@@ -151,8 +151,8 @@ async function assertTaskAccess(taskId, openid, mode = 'view') {
 
   const isAdmin = isTeamAdmin(team, openid);
   if (mode === 'status') {
-    if (task.assigneeId !== openid) {
-      throw new Error('仅任务负责人可修改团队任务状态');
+    if (task.assigneeId !== openid && task.creatorId !== openid && !isAdmin) {
+      throw new Error('仅任务负责人、创建者或团队管理员可修改团队任务状态');
     }
   } else if (mode === 'edit') {
     if (task.creatorId !== openid && !isAdmin) {

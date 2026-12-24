@@ -212,10 +212,10 @@ async function listTasks(filters = {}) {
     );
   }
 
-  // 排序：已完成任务置顶并按完成时间倒序；未完成任务保持原有规则
+  // 排序：未完成任务置顶；未完成任务按逾期和截止时间排序；已完成任务按完成时间倒序
   list.sort((a, b) => {
-    if (a.status === 'done' && b.status !== 'done') return -1;
-    if (a.status !== 'done' && b.status === 'done') return 1;
+    if (a.status !== 'done' && b.status === 'done') return -1;
+    if (a.status === 'done' && b.status !== 'done') return 1;
     if (a.status === 'done' && b.status === 'done') {
       const completedA = Number(a.completedAt) || 0;
       const completedB = Number(b.completedAt) || 0;

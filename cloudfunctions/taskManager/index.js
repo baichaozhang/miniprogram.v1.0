@@ -1092,6 +1092,21 @@ exports.main = async (event) => {
       return { ok: true };
     }
 
+    case 'deleteNotification': {
+      if (!payload.id) throw new Error('缺少通知 ID');
+      const result = await db.collection('notifications')
+        .where({ _id: payload.id, userId: OPENID })
+        .remove();
+      return { ok: true, deleted: result.stats ? result.stats.removed : 0 };
+    }
+
+    case 'deleteReadNotifications': {
+      const result = await db.collection('notifications')
+        .where({ userId: OPENID, read: true })
+        .remove();
+      return { ok: true, deleted: result.stats ? result.stats.removed : 0 };
+    }
+
     default:
       throw new Error(`Unknown action: ${action}`);
   }

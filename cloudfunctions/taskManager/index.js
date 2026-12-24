@@ -687,6 +687,12 @@ exports.main = async (event) => {
               createdAt: now
             }
           });
+          await sendTaskSubscribe(m.id, TEMPLATE_TASK_ASSIGNMENT, {
+            thing1: { value: trimSubscribeValue(task.title) },
+            name2: { value: trimSubscribeValue(user.name, 10) },
+            date3: { value: formatSubscribeDate(task.dueAt) },
+            thing11: { value: trimSubscribeValue(payload.content || '有人在任务中提到了你') }
+          }, `pages/task-detail/task-detail?id=${task._id}`, 'task_mention');
         }
       }
       return { ok: true };

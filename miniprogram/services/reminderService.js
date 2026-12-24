@@ -113,6 +113,33 @@ async function markAllAsRead() {
   return list;
 }
 
+async function deleteNotification(id) {
+  if (!id) throw new Error('缺少通知 ID');
+  if (env.useCloud) {
+    await wx.cloud.callFunction({
+      name: 'taskManager',
+      data: { action: 'deleteNotification', payload: { id } }
+    });
+    return listNotifications();
+  }
+  const next = storage.getNotifications().filter((item) => item.id !== id);
+  storage.saveNotifications(next);
+  return next;
+}
+
+async function deleteReadNotifications() {
+  if (env.useCloud) {
+    await wx.cloud.callFunction({
+      name: 'taskManager',
+      data: { action: 'deleteReadNotifications' }
+    });
+    return listNotifications();
+  }
+  const next = storage.getNotifications().filter((item) => !item.read);
+  storage.saveNotifications(next);
+  return next;
+}
+
 async function scanNow() {
   if (env.useCloud) {
     // 云端提醒由服务端定时触发器执行，客户端不再主动触发全局扫描。
@@ -172,5 +199,7 @@ module.exports = {
   listNotifications,
   markAsRead,
   markAllAsRead,
+  deleteNotification,
+  deleteReadNotifications,
   requestSubscribe
 };

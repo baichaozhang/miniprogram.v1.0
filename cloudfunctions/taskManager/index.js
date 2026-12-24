@@ -421,7 +421,7 @@ exports.main = async (event) => {
           const previousAssigneeId = existing.scope === 'team' ? existing.assigneeId : '';
           const assigneeChanged = previousAssigneeId !== resolvedAssigneeId || existing.scope !== 'team';
           const assigneeName = ((targetTeam.members || []).find((member) => member.id === resolvedAssigneeId) || {}).name || '团队成员';
-          if (!firstAssignedAt && existing.status !== 'done') firstAssignedAt = now;
+          if (!firstAssignedAt && (existing.status !== 'done' || reopeningCompletedTask)) firstAssignedAt = now;
           if (assigneeChanged) {
             const activeIndex = assignmentHistory.findIndex((item) => !item.endedAt);
             if (activeIndex !== -1) {

@@ -14,6 +14,13 @@
       </view>
     </view>
     <view class="notice-row">
+      <view class="notice-icon">💬</view>
+      <view class="notice-info">
+        <view class="notice-title">任务评论与 @ 提醒</view>
+        <view class="notice-desc">团队成员在任务评论中提及你时及时提醒</view>
+      </view>
+    </view>
+    <view class="notice-row">
       <view class="notice-icon">✅</view>
       <view class="notice-info">
         <view class="notice-title">任务完成</view>

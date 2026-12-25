@@ -91,6 +91,38 @@ async function markTaskProgress(taskId, data) {
   await db.collection('tasks').doc(taskId).update({ data });
 }
 
+async function getSubscriptionAttemptRecord(openid, key, taskId, cycle) {
+  const userRes = await db.collection('users').where({ openid }).limit(1).get();
+  const userDoc = userRes.data && userRes.data[0];
+  if (!userDoc) return { userDoc: null, record: null, attempts: 0 };
+  const records = Array.isArray(userDoc.subscriptionRecords) ? userDoc.subscriptionRecords : [];
+  const record = records.find((item) => item.key === key) || null;
+  const attempts = record && Array.isArray(record.sendAttempts)
+    ? (record.sendAttempts.find((item) => item.taskId === taskId && item.cycle === cycle) || {}).count || 0
+    : 0;
+  return { userDoc, record, attempts };
+}
+
+async function updateSubscriptionAttempt(openid, key, taskId, cycle, patch) {
+  const userRes = await db.collection('users').where({ openid }).limit(1).get();
+  const userDoc = userRes.data && userRes.data[0];
+  if (!userDoc) return;
+  const records = Array.isArray(userDoc.subscriptionRecords) ? [...userDoc.subscriptionRecords] : [];
+  let recordIndex = records.findIndex((item) => item.key === key);
+  const record = recordIndex >= 0 ? { ...records[recordIndex] } : { key };
+  const attempts = Array.isArray(record.sendAttempts) ? [...record.sendAttempts] : [];
+  const attemptIndex = attempts.findIndex((item) => item.taskId === taskId && item.cycle === cycle);
+  const current = attemptIndex >= 0 ? attempts[attemptIndex] : { taskId, cycle, count: 0 };
+  const nextAttempt = { ...current, ...patch };
+  if (attemptIndex >= 0) attempts[attemptIndex] = nextAttempt;
+  else attempts.push(nextAttempt);
+  record.sendAttempts = attempts.slice(-100);
+  record.updatedAt = Date.now();
+  if (recordIndex >= 0) records[recordIndex] = record;
+  else records.push(record);
+  await db.collection('users').doc(userDoc._id).update({ data: { subscriptionRecords: records } });
+}
+
 async function ensureInAppNotification(task, reminderType, now) {
   const dedupeKey = `${reminderType}:${task._id}:${task.reminderCycle || 0}`;
   const existing = await db.collection('notifications')
@@ -149,6 +181,22 @@ async function processReminder(task, reminderType, now) {
         console.error('[提醒扫描] 缺少订阅模板 ID，未发送微信消息', { taskId: task._id, reminderType });
         return false;
       } else {
+        const authorizationKey = isOverdue ? 'taskOverdue' : 'taskReminder';
+        const cycle = task.reminderCycle || 0;
+        const attemptState = await getSubscriptionAttemptRecord(targetOpenId, authorizationKey, task._id, cycle);
+        const maxAttempts = 3;
+        if (attemptState.attempts >= maxAttempts) {
+          console.warn('[提醒扫描] 已达到订阅消息最大重试次数，停止本周期发送', {
+            taskId: task._id, reminderType, attempts: attemptState.attempts
+          });
+          await markTaskProgress(task._id, { [subscribeField]: true });
+        } else {
+        const nextAttemptCount = attemptState.attempts + 1;
+        await updateSubscriptionAttempt(targetOpenId, authorizationKey, task._id, cycle, {
+          count: nextAttemptCount,
+          lastAttemptAt: now,
+          lastSendStatus: 'pending'
+        });
         const recipientName = await getRecipientName(targetOpenId);
         const messageData = isOverdue
           ? {
@@ -174,22 +222,12 @@ async function processReminder(task, reminderType, now) {
           const errorCode = String(sent.errCode || '');
           if (errorCode === '43101') {
             // 微信明确拒绝本次模板发送：停止对该任务无限重试，并记录发送拒绝事实。
-            const userRes = await db.collection('users').where({ openid: targetOpenId }).limit(1).get();
-            const userDoc = userRes.data && userRes.data[0];
-            if (userDoc) {
-              const records = Array.isArray(userDoc.subscriptionRecords) ? [...userDoc.subscriptionRecords] : [];
-              const key = isOverdue ? 'taskOverdue' : 'taskReminder';
-              const recordIndex = records.findIndex((item) => item.key === key);
-              const nextRecord = {
-                ...(recordIndex >= 0 ? records[recordIndex] : { key, templateId }),
-                lastSendStatus: 'refused',
-                lastSendErrorCode: errorCode,
-                lastSendErrorAt: now
-              };
-              if (recordIndex >= 0) records[recordIndex] = nextRecord;
-              else records.push(nextRecord);
-              await db.collection('users').doc(userDoc._id).update({ data: { subscriptionRecords: records } });
-            }
+            await updateSubscriptionAttempt(targetOpenId, authorizationKey, task._id, cycle, {
+              count: nextAttemptCount,
+              lastSendStatus: 'refused',
+              lastSendErrorCode: errorCode,
+              lastSendErrorAt: now
+            });
             await markTaskProgress(task._id, { [subscribeField]: true });
             console.warn('[提醒扫描] 微信拒绝发送，停止本周期重复尝试', { taskId: task._id, reminderType, errCode: errorCode });
           } else {
@@ -198,10 +236,29 @@ async function processReminder(task, reminderType, now) {
               reminderType,
               reason: sent.reason || sent.errMsg || 'send_failed'
             });
-            return false;
+            await updateSubscriptionAttempt(targetOpenId, authorizationKey, task._id, cycle, {
+              count: nextAttemptCount,
+              lastSendStatus: 'retryable_failure',
+              lastSendErrorCode: errorCode,
+              lastSendErrorAt: now
+            });
+            if (nextAttemptCount >= maxAttempts) {
+              console.warn('[提醒扫描] 临时失败已达到最大重试次数，停止本周期发送', {
+                taskId: task._id, reminderType, attempts: nextAttemptCount
+              });
+              await markTaskProgress(task._id, { [subscribeField]: true });
+            } else {
+              return false;
+            }
           }
         } else {
+          await updateSubscriptionAttempt(targetOpenId, authorizationKey, task._id, cycle, {
+            count: nextAttemptCount,
+            lastSendStatus: 'sent',
+            lastSendAt: now
+          });
           await markTaskProgress(task._id, { [subscribeField]: true });
+        }
         }
       }
     }

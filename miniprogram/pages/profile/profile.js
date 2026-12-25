@@ -26,7 +26,8 @@ Page({
     editAvatarSrc: '',
     editAvatarText: '微',
     savingProfile: false,
-    subscribeNextBatch: false
+    subscribeNextBatch: false,
+    subscribeSubmitting: false
   },
 
   async onShow() {
@@ -215,12 +216,12 @@ Page({
   },
 
   async onRequestSubscribe() {
+    if (this.data.subscribeSubmitting) return;
+    this.setData({ subscribeSubmitting: true });
     try {
       const batchKey = getSubscribeBatchKey();
       const isSecondBatch = !!wx.getStorageSync(batchKey);
-      const keys = isSecondBatch
-        ? ['taskReminder', 'taskOverdue']
-        : ['taskAssignment', 'taskCompleted'];
+      const keys = reminderService.getSubscribeBatchKeys(isSecondBatch);
       const res = await reminderService.requestSubscribe(keys);
       if (res.mock) {
         wx.showModal({
@@ -231,11 +232,17 @@ Page({
         return;
       }
 
+      if (res.busy) {
+        wx.showToast({ title: '上一笔授权尚未结束，请稍后再试', icon: 'none' });
+        return;
+      }
+
       if (res.results && res.results.length > 0) {
-        if (isSecondBatch) {
+        const batchCompleted = reminderService.isSubscribeBatchCompleted(keys, res.results);
+        if (batchCompleted && isSecondBatch) {
           wx.removeStorageSync(batchKey);
           this.setData({ subscribeNextBatch: false });
-        } else {
+        } else if (batchCompleted) {
           wx.setStorageSync(batchKey, true);
           this.setData({ subscribeNextBatch: true });
         }
@@ -269,6 +276,8 @@ Page({
     } catch (err) {
       wx.showToast({ title: '授权操作失败，请重试', icon: 'none' });
       console.error('订阅消息授权失败:', err);
+    } finally {
+      this.setData({ subscribeSubmitting: false });
     }
   },
 

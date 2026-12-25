@@ -8,6 +8,7 @@ const INVITE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 // 任务指派与完成通知模板通过云函数环境变量配置，避免把部署配置写入代码。
 const TEMPLATE_TASK_ASSIGNMENT = process.env.TEMPLATE_TASK_ASSIGNMENT || '';
 const TEMPLATE_TASK_COMPLETED = process.env.TEMPLATE_TASK_COMPLETED || '';
+const TEMPLATE_TASK_MENTION = process.env.TEMPLATE_TASK_MENTION || '';
 
 function formatSubscribeDate(timestamp) {
   const date = new Date(timestamp || Date.now());
@@ -73,7 +74,11 @@ async function sendTaskSubscribe(openid, templateId, data, page, label) {
         const userDoc = userRes.data && userRes.data[0];
         if (userDoc) {
           const records = Array.isArray(userDoc.subscriptionRecords) ? [...userDoc.subscriptionRecords] : [];
-          const key = templateId === TEMPLATE_TASK_COMPLETED ? 'taskCompleted' : 'taskAssignment';
+          const key = templateId === TEMPLATE_TASK_COMPLETED
+            ? 'taskCompleted'
+            : templateId === TEMPLATE_TASK_MENTION
+              ? 'taskMention'
+              : 'taskAssignment';
           const index = records.findIndex((item) => item.key === key);
           const record = {
             ...(index >= 0 ? records[index] : { key, templateId }),
@@ -758,11 +763,11 @@ exports.main = async (event) => {
               createdAt: now
             }
           });
-          await sendTaskSubscribe(m.id, TEMPLATE_TASK_ASSIGNMENT, {
-            thing1: { value: trimSubscribeValue(task.title) },
-            name2: { value: trimSubscribeValue(user.name, 10) },
-            date3: { value: formatSubscribeDate(task.dueAt) },
-            thing11: { value: trimSubscribeValue(payload.content || '有人在任务中提到了你') }
+          await sendTaskSubscribe(m.id, TEMPLATE_TASK_MENTION, {
+            name1: { value: trimSubscribeValue(task.title) },
+            name3: { value: trimSubscribeValue(user.name, 10) },
+            date4: { value: formatSubscribeDate(now) },
+            thing2: { value: trimSubscribeValue(payload.content || '有人在任务中提到了你') }
           }, `pages/task-detail/task-detail?id=${task._id}`, 'task_mention');
         }
       }
@@ -1096,7 +1101,7 @@ exports.main = async (event) => {
     }
 
     case 'saveSubscriptionRecords': {
-      const allowedKeys = new Set(['taskAssignment', 'taskCompleted', 'taskReminder', 'taskOverdue']);
+      const allowedKeys = new Set(['taskAssignment', 'taskMention', 'taskCompleted', 'taskReminder', 'taskOverdue']);
       const allowedStatuses = new Set(['accept', 'reject', 'ban', 'acceptWithAudio', 'unknown']);
       const records = Array.isArray(payload.records) ? payload.records : [];
       const cleanRecords = records.filter((item) =>

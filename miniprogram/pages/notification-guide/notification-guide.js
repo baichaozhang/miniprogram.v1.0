@@ -40,14 +40,17 @@ Page({
         });
         return;
       }
-      if (result.results && result.results.length > 0) {
-        if (isSecondBatch) {
-          wx.removeStorageSync(batchKey);
-          this.setData({ subscribeNextBatch: false });
-        } else {
-          wx.setStorageSync(batchKey, true);
-          this.setData({ subscribeNextBatch: true });
-        }
+      const expectedCount = keys.filter((key) => {
+        const item = result.results && result.results.find((entry) => entry.key === key);
+        return item && ['accept', 'reject', 'ban', 'acceptWithAudio', 'unknown'].includes(item.status);
+      }).length;
+      const batchCompleted = expectedCount === keys.length;
+      if (batchCompleted && !isSecondBatch) {
+        wx.setStorageSync(batchKey, true);
+        this.setData({ subscribeNextBatch: true });
+      } else if (batchCompleted && isSecondBatch) {
+        wx.removeStorageSync(batchKey);
+        this.setData({ subscribeNextBatch: false });
       }
       const statusText = {
         accept: '已允许',

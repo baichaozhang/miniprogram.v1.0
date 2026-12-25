@@ -66,9 +66,35 @@ async function sendTaskSubscribe(openid, templateId, data, page, label) {
     });
     return true;
   } catch (err) {
+    const errorCode = String(err.errCode || err.code || '');
+    if (errorCode === '43101' && openid) {
+      try {
+        const userRes = await db.collection('users').where({ openid }).limit(1).get();
+        const userDoc = userRes.data && userRes.data[0];
+        if (userDoc) {
+          const records = Array.isArray(userDoc.subscriptionRecords) ? [...userDoc.subscriptionRecords] : [];
+          const key = templateId === TEMPLATE_TASK_COMPLETED ? 'taskCompleted' : 'taskAssignment';
+          const index = records.findIndex((item) => item.key === key);
+          const record = {
+            ...(index >= 0 ? records[index] : { key, templateId }),
+            lastSendStatus: 'refused',
+            lastSendErrorCode: errorCode,
+            lastSendErrorAt: Date.now()
+          };
+          if (index >= 0) records[index] = record;
+          else records.push(record);
+          await db.collection('users').doc(userDoc._id).update({ data: { subscriptionRecords: records } });
+        }
+      } catch (recordErr) {
+        console.warn('[任务通知] 记录微信拒绝结果失败', {
+          recipient: maskOpenid(openid),
+          errMsg: recordErr.errMsg || recordErr.message || String(recordErr)
+        });
+      }
+    }
     console.warn('[任务通知] 微信订阅消息发送失败，业务操作不受影响', {
       ...logContext,
-      errCode: err.errCode || err.code || '',
+      errCode: errorCode,
       errMsg: err.errMsg || err.message || String(err),
       errStack: err.stack || ''
     });

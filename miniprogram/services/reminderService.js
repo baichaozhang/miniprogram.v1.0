@@ -161,10 +161,18 @@ function requestSubscribe(keys = ['taskAssignment', 'taskCompleted']) {
   ].filter((item) => keys.includes(item.key) && item.templateId && !item.templateId.startsWith('TEMPLATE_ID_'));
 
   if (templates.length === 0) {
+    if (!env.useCloud) {
+      return Promise.resolve({
+        mock: true,
+        accepted: true,
+        message: '当前为本地演示模式，已模拟开启微信订阅消息提醒。正式上线前请在 config/env.js 填入真实模板 ID。'
+      });
+    }
     return Promise.resolve({
-      mock: true,
-      accepted: true,
-      message: '当前为本地演示模式，已模拟开启微信订阅消息提醒。正式上线前请在 config/env.js 填入真实模板 ID。'
+      mock: false,
+      accepted: false,
+      results: [],
+      error: new Error('当前批次没有可用的订阅模板 ID，请检查 config/env.js 配置。')
     });
   }
 
@@ -178,7 +186,7 @@ function requestSubscribe(keys = ['taskAssignment', 'taskCompleted']) {
           templateId: item.templateId,
           status: res[item.templateId] || 'unknown'
         }));
-        const validResults = results.filter((item) => ['accept', 'reject', 'ban', 'acceptWithAudio', 'unknown'].includes(item.status));
+        const validResults = results.filter((item) => ['accept', 'reject', 'ban', 'acceptWithAudio'].includes(item.status));
         const currentUser = storage.getCurrentUser();
         const saveRecords = currentUser && currentUser.id
           ? wx.cloud.callFunction({

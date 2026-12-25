@@ -6,7 +6,7 @@ const { formatDuration } = require('../utils/date');
 let subscribeRequestInFlight = false;
 
 const SUBSCRIBE_BATCHES = {
-  first: ['taskAssignment', 'taskCompleted', 'taskMention'],
+  first: ['taskAssignment', 'taskCompleted'],
   second: ['taskReminder', 'taskOverdue']
 };
 
@@ -185,7 +185,6 @@ function requestSubscribe(keys = ['taskAssignment', 'taskCompleted'], source = '
   // 微信单次订阅请求最多申请 3 个模板；按业务分组分两次由用户主动触发。
   const templates = [
     { key: 'taskAssignment', label: '新任务指派', templateId: env.subscribeTemplates.taskAssignment },
-    { key: 'taskMention', label: '@成员评论提醒', templateId: env.subscribeTemplates.taskMention },
     { key: 'taskCompleted', label: '任务完成通知', templateId: env.subscribeTemplates.taskCompleted },
     { key: 'taskReminder', label: '任务到期提醒', templateId: env.subscribeTemplates.taskReminder },
     { key: 'taskOverdue', label: '任务逾期提醒', templateId: env.subscribeTemplates.taskOverdue }

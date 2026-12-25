@@ -2,6 +2,9 @@ const env = require('../config/env');
 const storage = require('./storage');
 const { formatDuration } = require('../utils/date');
 
+// 微信原生订阅授权弹窗同一时刻只允许一个请求，跨页面/入口共用此锁。
+let subscribeRequestInFlight = false;
+
 const REMINDER_OPTIONS = [
   { label: '不提醒', minutes: -1 },
   { label: '截止时提醒', minutes: 0 },
@@ -152,6 +155,17 @@ async function scanNow() {
  * 请求微信订阅消息授权
  */
 function requestSubscribe(keys = ['taskAssignment', 'taskCompleted']) {
+  // 微信原生授权请求未结束时，禁止其他入口再次拉起弹窗。
+  if (subscribeRequestInFlight) {
+    return Promise.resolve({
+      mock: false,
+      accepted: false,
+      results: [],
+      busy: true,
+      error: new Error('上一笔微信订阅授权请求尚未结束，请稍后再试。')
+    });
+  }
+
   // 微信单次订阅请求最多申请 3 个模板；按业务分组分两次由用户主动触发。
   const templates = [
     { key: 'taskAssignment', label: '新任务指派', templateId: env.subscribeTemplates.taskAssignment },
@@ -176,8 +190,16 @@ function requestSubscribe(keys = ['taskAssignment', 'taskCompleted']) {
     });
   }
 
+  subscribeRequestInFlight = true;
   return new Promise((resolve) => {
-    wx.requestSubscribeMessage({
+    let nativeRequestCompleted = false;
+    const releaseNativeRequest = () => {
+      if (nativeRequestCompleted) return;
+      nativeRequestCompleted = true;
+      subscribeRequestInFlight = false;
+    };
+    try {
+      wx.requestSubscribeMessage({
       tmplIds: templates.map((item) => item.templateId),
       success(res) {
         const results = templates.map((item) => ({
@@ -206,8 +228,15 @@ function requestSubscribe(keys = ['taskAssignment', 'taskCompleted']) {
       },
       fail(err) {
         resolve({ mock: false, accepted: false, results: [], error: err });
+      },
+      complete() {
+        releaseNativeRequest();
       }
-    });
+      });
+    } catch (err) {
+      releaseNativeRequest();
+      resolve({ mock: false, accepted: false, results: [], error: err });
+    }
   });
 }
 

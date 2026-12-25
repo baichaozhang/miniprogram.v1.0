@@ -28,7 +28,7 @@ Page({
       const batchKey = getSubscribeBatchKey();
       const isSecondBatch = !!wx.getStorageSync(batchKey);
       const keys = reminderService.getSubscribeBatchKeys(isSecondBatch);
-      const result = await reminderService.requestSubscribe(keys);
+      const result = await reminderService.requestSubscribe(keys, 'notification-guide');
       if (result.busy) {
         wx.showToast({ title: '上一笔授权尚未结束，请稍后再试', icon: 'none' });
         return;

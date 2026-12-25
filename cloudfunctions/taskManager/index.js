@@ -1115,7 +1115,7 @@ exports.main = async (event) => {
       const next = [...previous];
       cleanRecords.forEach((record) => {
         const index = next.findIndex((item) => item.key === record.key);
-        if (index >= 0) next[index] = record;
+        if (index >= 0) next[index] = { ...next[index], ...record };
         else next.push(record);
       });
       if (existing) {

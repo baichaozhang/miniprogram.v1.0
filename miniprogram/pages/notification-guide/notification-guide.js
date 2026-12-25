@@ -42,7 +42,7 @@ Page({
       }
       const expectedCount = keys.filter((key) => {
         const item = result.results && result.results.find((entry) => entry.key === key);
-        return item && ['accept', 'reject', 'ban', 'acceptWithAudio', 'unknown'].includes(item.status);
+        return item && ['accept', 'reject', 'ban', 'acceptWithAudio'].includes(item.status);
       }).length;
       const batchCompleted = expectedCount === keys.length;
       if (batchCompleted && !isSecondBatch) {

@@ -178,12 +178,23 @@ function requestSubscribe(keys = ['taskAssignment', 'taskCompleted']) {
           templateId: item.templateId,
           status: res[item.templateId] || 'unknown'
         }));
-        resolve({
+        const validResults = results.filter((item) => ['accept', 'reject', 'ban', 'acceptWithAudio', 'unknown'].includes(item.status));
+        const currentUser = storage.getCurrentUser();
+        const saveRecords = currentUser && currentUser.id
+          ? wx.cloud.callFunction({
+              name: 'taskManager',
+              data: { action: 'saveSubscriptionRecords', payload: { records: validResults } }
+            }).catch((err) => {
+              console.warn('保存订阅授权记录失败:', err && (err.errMsg || err.message) || err);
+              return null;
+            })
+          : Promise.resolve(null);
+        Promise.resolve(saveRecords).finally(() => resolve({
           mock: false,
-          accepted: results.some((item) => item.status === 'accept'),
+          accepted: results.some((item) => item.status === 'accept' || item.status === 'acceptWithAudio'),
           results,
           detail: res
-        });
+        }));
       },
       fail(err) {
         resolve({ mock: false, accepted: false, results: [], error: err });

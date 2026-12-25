@@ -106,7 +106,21 @@ async function getSubscriptionAttemptRecord(openid, key, taskId, cycle) {
 async function updateSubscriptionAttempt(openid, key, taskId, cycle, patch) {
   const userRes = await db.collection('users').where({ openid }).limit(1).get();
   const userDoc = userRes.data && userRes.data[0];
-  if (!userDoc) return;
+  if (!userDoc) {
+    await db.collection('users').add({
+      data: {
+        openid,
+        subscriptionRecords: [{
+          key,
+          sendAttempts: [{ taskId, cycle, count: patch.count || 0, ...patch }],
+          updatedAt: Date.now()
+        }],
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      }
+    });
+    return;
+  }
   const records = Array.isArray(userDoc.subscriptionRecords) ? [...userDoc.subscriptionRecords] : [];
   let recordIndex = records.findIndex((item) => item.key === key);
   const record = recordIndex >= 0 ? { ...records[recordIndex] } : { key };

@@ -158,11 +158,6 @@ Page({
     try {
       const currentUser = await userService.ensureUser().catch(() => userService.getCurrentUser());
 
-      // 若开启了提醒，顺便请求微信订阅消息授权
-      if (selectedReminder.minutes >= 0 || this.data.overdueRemind) {
-        await reminderService.requestSubscribe();
-      }
-
       await taskService.saveTask({
         id: this.data.taskId || undefined,
         title,

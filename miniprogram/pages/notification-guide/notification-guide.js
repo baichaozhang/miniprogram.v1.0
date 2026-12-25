@@ -27,10 +27,12 @@ Page({
     try {
       const batchKey = getSubscribeBatchKey();
       const isSecondBatch = !!wx.getStorageSync(batchKey);
-      const keys = isSecondBatch
-        ? ['taskReminder', 'taskOverdue']
-        : ['taskAssignment', 'taskCompleted', 'taskMention'];
+      const keys = reminderService.getSubscribeBatchKeys(isSecondBatch);
       const result = await reminderService.requestSubscribe(keys);
+      if (result.busy) {
+        wx.showToast({ title: '上一笔授权尚未结束，请稍后再试', icon: 'none' });
+        return;
+      }
       if (result.mock) {
         wx.showModal({
           title: '订阅消息说明',
@@ -40,11 +42,7 @@ Page({
         });
         return;
       }
-      const expectedCount = keys.filter((key) => {
-        const item = result.results && result.results.find((entry) => entry.key === key);
-        return item && ['accept', 'reject', 'ban', 'acceptWithAudio'].includes(item.status);
-      }).length;
-      const batchCompleted = expectedCount === keys.length;
+      const batchCompleted = reminderService.isSubscribeBatchCompleted(keys, result.results);
       if (batchCompleted && !isSecondBatch) {
         wx.setStorageSync(batchKey, true);
         this.setData({ subscribeNextBatch: true });

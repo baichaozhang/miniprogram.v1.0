@@ -222,7 +222,7 @@ Page({
       const batchKey = getSubscribeBatchKey();
       const isSecondBatch = !!wx.getStorageSync(batchKey);
       const keys = reminderService.getSubscribeBatchKeys(isSecondBatch);
-      const res = await reminderService.requestSubscribe(keys);
+      const res = await reminderService.requestSubscribe(keys, 'profile');
       if (res.mock) {
         wx.showModal({
           title: '订阅消息授权说明',

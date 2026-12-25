@@ -1069,6 +1069,38 @@ exports.main = async (event) => {
       return { ok: true };
     }
 
+    case 'saveSubscriptionRecords': {
+      const allowedKeys = new Set(['taskAssignment', 'taskCompleted', 'taskReminder', 'taskOverdue']);
+      const allowedStatuses = new Set(['accept', 'reject', 'ban', 'acceptWithAudio', 'unknown']);
+      const records = Array.isArray(payload.records) ? payload.records : [];
+      const cleanRecords = records.filter((item) =>
+        item && allowedKeys.has(item.key) && allowedStatuses.has(item.status) &&
+        typeof item.templateId === 'string' && item.templateId
+      ).map((item) => ({
+        key: item.key,
+        templateId: item.templateId,
+        status: item.status,
+        updatedAt: Date.now()
+      }));
+      if (!cleanRecords.length) return { ok: true, saved: 0 };
+      const userRes = await db.collection('users').where({ openid: OPENID }).limit(1).get();
+      const existing = userRes.data[0] || null;
+      const previous = existing && Array.isArray(existing.subscriptionRecords) ? existing.subscriptionRecords : [];
+      const next = [...previous];
+      cleanRecords.forEach((record) => {
+        const index = next.findIndex((item) => item.key === record.key);
+        if (index >= 0) next[index] = record;
+        else next.push(record);
+      });
+      if (existing) {
+        await db.collection('users').doc(existing._id).update({ data: { subscriptionRecords: next, updatedAt: Date.now() } });
+      } else {
+        const user = buildDefaultUser(OPENID);
+        await db.collection('users').add({ data: { ...user, subscriptionRecords: cleanRecords } });
+      }
+      return { ok: true, saved: cleanRecords.length };
+    }
+
     case 'listNotifications': {
       const PAGE_SIZE = 100;
       const allNotifications = [];

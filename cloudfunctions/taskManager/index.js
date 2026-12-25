@@ -32,28 +32,45 @@ function trimSubscribeValue(value, maxLength = 20) {
   return Array.from(String(value || '无')).slice(0, maxLength).join('');
 }
 
+function maskOpenid(openid) {
+  const value = String(openid || '');
+  if (value.length <= 8) return value ? '已提供（短值）' : '';
+  return value.slice(0, 4) + '****' + value.slice(-4);
+}
+
 async function sendTaskSubscribe(openid, templateId, data, page, label) {
+  const logContext = {
+    label,
+    recipient: maskOpenid(openid),
+    templateId: templateId || '',
+    page: page || ''
+  };
   if (!openid || !templateId) {
     console.warn('[任务通知] 跳过微信订阅消息', {
-      label,
+      ...logContext,
       reason: !openid ? 'missing_recipient' : 'missing_template_id'
     });
     return false;
   }
+  console.info('[任务通知] 开始发送微信订阅消息', logContext);
   try {
-    await cloud.openapi.subscribeMessage.send({
+    const result = await cloud.openapi.subscribeMessage.send({
       touser: openid,
       templateId,
       page,
       data
     });
-    console.info('[任务通知] 微信订阅消息发送成功', { label });
+    console.info('[任务通知] 微信订阅消息发送成功', {
+      ...logContext,
+      result: result || null
+    });
     return true;
   } catch (err) {
     console.warn('[任务通知] 微信订阅消息发送失败，业务操作不受影响', {
-      label,
+      ...logContext,
       errCode: err.errCode || err.code || '',
-      errMsg: err.errMsg || err.message || String(err)
+      errMsg: err.errMsg || err.message || String(err),
+      errStack: err.stack || ''
     });
     return false;
   }

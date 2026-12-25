@@ -5,6 +5,22 @@ const { formatDuration } = require('../utils/date');
 // 微信原生订阅授权弹窗同一时刻只允许一个请求，跨页面/入口共用此锁。
 let subscribeRequestInFlight = false;
 
+const SUBSCRIBE_BATCHES = {
+  first: ['taskAssignment', 'taskCompleted', 'taskMention'],
+  second: ['taskReminder', 'taskOverdue']
+};
+
+function getSubscribeBatchKeys(isSecondBatch) {
+  return (isSecondBatch ? SUBSCRIBE_BATCHES.second : SUBSCRIBE_BATCHES.first).slice();
+}
+
+function isSubscribeBatchCompleted(keys, results) {
+  return Array.isArray(results) && keys.every((key) => {
+    const item = results.find((entry) => entry.key === key);
+    return item && ['accept', 'reject', 'ban', 'acceptWithAudio'].includes(item.status);
+  });
+}
+
 const REMINDER_OPTIONS = [
   { label: '不提醒', minutes: -1 },
   { label: '截止时提醒', minutes: 0 },
@@ -250,5 +266,7 @@ module.exports = {
   markAllAsRead,
   deleteNotification,
   deleteReadNotifications,
-  requestSubscribe
+  requestSubscribe,
+  getSubscribeBatchKeys,
+  isSubscribeBatchCompleted
 };

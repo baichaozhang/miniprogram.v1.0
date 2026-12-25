@@ -145,9 +145,9 @@ async function processReminder(task, reminderType, now) {
 
     if (!task[subscribeField]) {
       if (!templateId) {
-        // 未配置模板时维持原有行为：只发送站内通知，不阻塞提醒完成。
-        console.warn('[提醒扫描] 未配置订阅模板，跳过微信消息', { taskId: task._id, reminderType });
-        await markTaskProgress(task._id, { [subscribeField]: true });
+        // 配置缺失不代表发送成功；保留待发送状态，待配置修复后由后续扫描处理。
+        console.error('[提醒扫描] 缺少订阅模板 ID，未发送微信消息', { taskId: task._id, reminderType });
+        return false;
       } else {
         const recipientName = await getRecipientName(targetOpenId);
         const messageData = isOverdue
@@ -171,14 +171,38 @@ async function processReminder(task, reminderType, now) {
           reminderType
         );
         if (!sent.ok) {
-          console.warn('[提醒扫描] 订阅消息未成功，保留重试机会', {
-            taskId: task._id,
-            reminderType,
-            reason: sent.reason || sent.errMsg || 'send_failed'
-          });
-          return false;
+          const errorCode = String(sent.errCode || '');
+          if (errorCode === '43101') {
+            // 微信明确拒绝本次模板发送：停止对该任务无限重试，并记录发送拒绝事实。
+            const userRes = await db.collection('users').where({ openid: targetOpenId }).limit(1).get();
+            const userDoc = userRes.data && userRes.data[0];
+            if (userDoc) {
+              const records = Array.isArray(userDoc.subscriptionRecords) ? [...userDoc.subscriptionRecords] : [];
+              const key = isOverdue ? 'taskOverdue' : 'taskReminder';
+              const recordIndex = records.findIndex((item) => item.key === key);
+              const nextRecord = {
+                ...(recordIndex >= 0 ? records[recordIndex] : { key, templateId }),
+                lastSendStatus: 'refused',
+                lastSendErrorCode: errorCode,
+                lastSendErrorAt: now
+              };
+              if (recordIndex >= 0) records[recordIndex] = nextRecord;
+              else records.push(nextRecord);
+              await db.collection('users').doc(userDoc._id).update({ data: { subscriptionRecords: records } });
+            }
+            await markTaskProgress(task._id, { [subscribeField]: true });
+            console.warn('[提醒扫描] 微信拒绝发送，停止本周期重复尝试', { taskId: task._id, reminderType, errCode: errorCode });
+          } else {
+            console.warn('[提醒扫描] 订阅消息临时失败，保留重试机会', {
+              taskId: task._id,
+              reminderType,
+              reason: sent.reason || sent.errMsg || 'send_failed'
+            });
+            return false;
+          }
+        } else {
+          await markTaskProgress(task._id, { [subscribeField]: true });
         }
-        await markTaskProgress(task._id, { [subscribeField]: true });
       }
     }
 

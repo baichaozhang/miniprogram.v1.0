@@ -1104,6 +1104,10 @@ exports.main = async (event) => {
       const allowedKeys = new Set(['taskAssignment', 'taskMention', 'taskCompleted', 'taskReminder', 'taskOverdue']);
       const allowedStatuses = new Set(['accept', 'reject', 'ban', 'acceptWithAudio', 'unknown']);
       const records = Array.isArray(payload.records) ? payload.records : [];
+      const source = ['profile', 'notification-guide'].includes(payload.source) ? payload.source : 'unknown';
+      const requestId = typeof payload.requestId === 'string' ? payload.requestId.slice(0, 80) : '';
+      const requestedAt = Number(payload.requestedAt) || Date.now();
+      const recordedAt = Date.now();
       const cleanRecords = records.filter((item) =>
         item && allowedKeys.has(item.key) && allowedStatuses.has(item.status) &&
         typeof item.templateId === 'string' && item.templateId
@@ -1111,9 +1115,9 @@ exports.main = async (event) => {
         key: item.key,
         templateId: item.templateId,
         status: item.status,
-        updatedAt: Date.now()
+        updatedAt: recordedAt
       }));
-      if (!cleanRecords.length) return { ok: true, saved: 0 };
+      if (!cleanRecords.length) return { ok: true, saved: 0, eventsSaved: 0 };
       const userRes = await db.collection('users').where({ openid: OPENID }).limit(1).get();
       const existing = userRes.data[0] || null;
       const previous = existing && Array.isArray(existing.subscriptionRecords) ? existing.subscriptionRecords : [];
@@ -1123,13 +1127,34 @@ exports.main = async (event) => {
         if (index >= 0) next[index] = { ...next[index], ...record };
         else next.push(record);
       });
+      const previousEvents = existing && Array.isArray(existing.subscriptionAuthorizationEvents)
+        ? existing.subscriptionAuthorizationEvents : [];
+      const newEvents = cleanRecords.map((record) => ({
+        requestId,
+        source,
+        requestedAt,
+        recordedAt,
+        key: record.key,
+        templateId: record.templateId,
+        status: record.status
+      }));
+      const authorizationEvents = [...previousEvents, ...newEvents].slice(-100);
       if (existing) {
-        await db.collection('users').doc(existing._id).update({ data: { subscriptionRecords: next, updatedAt: Date.now() } });
+        await db.collection('users').doc(existing._id).update({
+          data: { subscriptionRecords: next, subscriptionAuthorizationEvents: authorizationEvents, updatedAt: recordedAt }
+        });
       } else {
         const user = buildDefaultUser(OPENID);
-        await db.collection('users').add({ data: { ...user, subscriptionRecords: cleanRecords } });
+        await db.collection('users').add({
+          data: { ...user, subscriptionRecords: cleanRecords, subscriptionAuthorizationEvents: authorizationEvents }
+        });
       }
-      return { ok: true, saved: cleanRecords.length };
+      console.info('[订阅授权诊断] 授权事件已保存', {
+        recipient: maskOpenid(OPENID), requestId, source,
+        requestedAt, eventsSaved: newEvents.length,
+        results: newEvents.map((item) => ({ key: item.key, status: item.status }))
+      });
+      return { ok: true, saved: cleanRecords.length, eventsSaved: newEvents.length };
     }
 
     case 'listNotifications': {

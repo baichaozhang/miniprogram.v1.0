@@ -170,7 +170,7 @@ async function scanNow() {
 /**
  * 请求微信订阅消息授权
  */
-function requestSubscribe(keys = ['taskAssignment', 'taskCompleted']) {
+function requestSubscribe(keys = ['taskAssignment', 'taskCompleted'], source = 'unknown') {
   // 微信原生授权请求未结束时，禁止其他入口再次拉起弹窗。
   if (subscribeRequestInFlight) {
     return Promise.resolve({
@@ -208,6 +208,9 @@ function requestSubscribe(keys = ['taskAssignment', 'taskCompleted']) {
   }
 
   subscribeRequestInFlight = true;
+  const requestedAt = Date.now();
+  const requestId = `sub_${requestedAt}_${Math.random().toString(36).slice(2, 8)}`;
+  console.info('[订阅授权诊断] 开始请求', { requestId, source, requestedAt, templateKeys: templates.map((item) => item.key), templateIds: templates.map((item) => item.templateId) });
   return new Promise((resolve) => {
     let nativeRequestCompleted = false;
     const releaseNativeRequest = () => {
@@ -225,12 +228,12 @@ function requestSubscribe(keys = ['taskAssignment', 'taskCompleted']) {
           templateId: item.templateId,
           status: res[item.templateId] || 'unknown'
         }));
-        const validResults = results.filter((item) => ['accept', 'reject', 'ban', 'acceptWithAudio'].includes(item.status));
+        console.info('[订阅授权诊断] 微信返回结果', { requestId, source, requestedAt, results });
         const currentUser = storage.getCurrentUser();
         const saveRecords = currentUser && currentUser.id
           ? wx.cloud.callFunction({
               name: 'taskManager',
-              data: { action: 'saveSubscriptionRecords', payload: { records: validResults } }
+              data: { action: 'saveSubscriptionRecords', payload: { records: results, source, requestId, requestedAt } }
             }).catch((err) => {
               console.warn('保存订阅授权记录失败:', err && (err.errMsg || err.message) || err);
               return null;
@@ -244,6 +247,7 @@ function requestSubscribe(keys = ['taskAssignment', 'taskCompleted']) {
         }));
       },
       fail(err) {
+        console.warn('[订阅授权诊断] 微信授权请求失败', { requestId, source, requestedAt, errMsg: err && (err.errMsg || err.message) || String(err) });
         resolve({ mock: false, accepted: false, results: [], error: err });
       },
       complete() {

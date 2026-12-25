@@ -29,7 +29,7 @@ Page({
       const isSecondBatch = !!wx.getStorageSync(batchKey);
       const keys = isSecondBatch
         ? ['taskReminder', 'taskOverdue']
-        : ['taskAssignment', 'taskCompleted'];
+        : ['taskAssignment', 'taskCompleted', 'taskMention'];
       const result = await reminderService.requestSubscribe(keys);
       if (result.mock) {
         wx.showModal({

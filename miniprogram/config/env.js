@@ -11,6 +11,7 @@ module.exports = {
     taskReminder: 'HN0e8DqAzk_23XwoS1keXGhUwkiFHQgiENEIQVfYhuA', // 任务到期前提醒模板 ID
     taskOverdue: '0NTllXtLI7KqZncu0E_bM_wVhgGBh7pWCTTQHM0obbI', // 任务逾期提醒模板 ID
     taskAssignment: '35u8lPjnfPlrKshZ1XOG7C4N_xGeMU0VVD4S8iiv2b0', // 新任务指派模板 ID
-    taskCompleted: 'mAWwkqLU_0X_qD1XpRoTJQBDnnwYsop-syzNH4hM_dc' // 任务完成模板 ID
+    taskCompleted: 'mAWwkqLU_0X_qD1XpRoTJQBDnnwYsop-syzNH4hM_dc', // 任务完成模板 ID
+    taskMention: '6XZ1awo8EBMixPef3fIhVRL1EJZa6TxBE2Sa8-pwwQg' // 任务被评论提醒模板 ID
   }
 };

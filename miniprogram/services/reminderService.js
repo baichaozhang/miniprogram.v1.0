@@ -6,7 +6,7 @@ const { formatDuration } = require('../utils/date');
 let subscribeRequestInFlight = false;
 
 const SUBSCRIBE_BATCHES = {
-  first: ['taskAssignment', 'taskCompleted'],
+  first: ['taskAssignment', 'taskCompleted', 'taskMention'],
   second: ['taskReminder', 'taskOverdue']
 };
 
@@ -186,6 +186,7 @@ function requestSubscribe(keys = ['taskAssignment', 'taskCompleted'], source = '
   const templates = [
     { key: 'taskAssignment', label: '新任务指派', templateId: env.subscribeTemplates.taskAssignment },
     { key: 'taskCompleted', label: '任务完成通知', templateId: env.subscribeTemplates.taskCompleted },
+    { key: 'taskMention', label: '@成员评论提醒', templateId: env.subscribeTemplates.taskMention },
     { key: 'taskReminder', label: '任务到期提醒', templateId: env.subscribeTemplates.taskReminder },
     { key: 'taskOverdue', label: '任务逾期提醒', templateId: env.subscribeTemplates.taskOverdue }
   ].filter((item) => keys.includes(item.key) && item.templateId && !item.templateId.startsWith('TEMPLATE_ID_'));

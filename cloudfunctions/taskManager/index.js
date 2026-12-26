@@ -8,6 +8,7 @@ const INVITE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 // 任务指派与完成通知模板通过云函数环境变量配置，避免把部署配置写入代码。
 const TEMPLATE_TASK_ASSIGNMENT = process.env.TEMPLATE_TASK_ASSIGNMENT || '';
 const TEMPLATE_TASK_COMPLETED = process.env.TEMPLATE_TASK_COMPLETED || '';
+const TEMPLATE_TASK_MENTION = process.env.TEMPLATE_TASK_MENTION || '';
 
 function formatSubscribeTime(timestamp) {
   const date = new Date(timestamp || Date.now());
@@ -24,6 +25,12 @@ function formatSubscribeTime(timestamp) {
 
 function trimSubscribeValue(value, maxLength = 20) {
   return Array.from(String(value || '无')).slice(0, maxLength).join('');
+}
+
+function formatSubscribeDate(timestamp) {
+  const date = new Date(timestamp || Date.now());
+  const pad = (value) => (value < 10 ? `0${value}` : String(value));
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 function maskOpenid(openid) {
@@ -67,7 +74,11 @@ async function sendTaskSubscribe(openid, templateId, data, page, label) {
         const userDoc = userRes.data && userRes.data[0];
         if (userDoc) {
           const records = Array.isArray(userDoc.subscriptionRecords) ? [...userDoc.subscriptionRecords] : [];
-          const key = templateId === TEMPLATE_TASK_COMPLETED ? 'taskCompleted' : 'taskAssignment';
+          const key = templateId === TEMPLATE_TASK_COMPLETED
+            ? 'taskCompleted'
+            : templateId === TEMPLATE_TASK_MENTION
+              ? 'taskMention'
+              : 'taskAssignment';
           const index = records.findIndex((item) => item.key === key);
           const record = {
             ...(index >= 0 ? records[index] : { key, templateId }),
@@ -738,6 +749,29 @@ exports.main = async (event) => {
         }
       });
 
+      if (task.scope === 'team' && cleanMentions.length > 0) {
+        for (const m of cleanMentions) {
+          if (m.id === OPENID) continue;
+          await db.collection('notifications').add({
+            data: {
+              userId: m.id,
+              type: 'team',
+              title: `${user.name} 在任务中 @ 了你`,
+              content: `「${task.title}」：${String(payload.content || '').slice(0, 60)}`,
+              taskId: task._id,
+              read: false,
+              createdAt: now
+            }
+          });
+          await sendTaskSubscribe(m.id, TEMPLATE_TASK_MENTION, {
+            name1: { value: trimSubscribeValue(task.title) },
+            name3: { value: trimSubscribeValue(user.name, 10) },
+            date4: { value: formatSubscribeDate(now) },
+            thing2: { value: trimSubscribeValue(payload.content || '有人在任务中提到了你') }
+          }, `pages/task-detail/task-detail?id=${task._id}`, 'task_mention');
+        }
+      }
+
       return { ok: true };
     }
 
@@ -1068,7 +1102,7 @@ exports.main = async (event) => {
     }
 
     case 'saveSubscriptionRecords': {
-      const allowedKeys = new Set(['taskAssignment', 'taskCompleted', 'taskReminder', 'taskOverdue']);
+      const allowedKeys = new Set(['taskAssignment', 'taskCompleted', 'taskMention', 'taskReminder', 'taskOverdue']);
       const allowedStatuses = new Set(['accept', 'reject', 'ban', 'acceptWithAudio', 'unknown']);
       const records = Array.isArray(payload.records) ? payload.records : [];
       const source = ['profile', 'notification-guide'].includes(payload.source) ? payload.source : 'unknown';

@@ -27,10 +27,12 @@ Page({
     try {
       const batchKey = getSubscribeBatchKey();
       const isSecondBatch = !!wx.getStorageSync(batchKey);
-      const keys = isSecondBatch
-        ? ['taskReminder', 'taskOverdue']
-        : ['taskAssignment', 'taskCompleted'];
-      const result = await reminderService.requestSubscribe(keys);
+      const keys = reminderService.getSubscribeBatchKeys(isSecondBatch);
+      const result = await reminderService.requestSubscribe(keys, 'notification-guide');
+      if (result.busy) {
+        wx.showToast({ title: '上一笔授权尚未结束，请稍后再试', icon: 'none' });
+        return;
+      }
       if (result.mock) {
         wx.showModal({
           title: '订阅消息说明',
@@ -40,14 +42,13 @@ Page({
         });
         return;
       }
-      if (result.results && result.results.length > 0) {
-        if (isSecondBatch) {
-          wx.removeStorageSync(batchKey);
-          this.setData({ subscribeNextBatch: false });
-        } else {
-          wx.setStorageSync(batchKey, true);
-          this.setData({ subscribeNextBatch: true });
-        }
+      const batchCompleted = reminderService.isSubscribeBatchCompleted(keys, result.results);
+      if (batchCompleted && !isSecondBatch) {
+        wx.setStorageSync(batchKey, true);
+        this.setData({ subscribeNextBatch: true });
+      } else if (batchCompleted && isSecondBatch) {
+        wx.removeStorageSync(batchKey);
+        this.setData({ subscribeNextBatch: false });
       }
       const statusText = {
         accept: '已允许',

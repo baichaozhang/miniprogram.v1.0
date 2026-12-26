@@ -2,6 +2,25 @@ const env = require('../config/env');
 const storage = require('./storage');
 const { formatDuration } = require('../utils/date');
 
+// 微信原生订阅授权弹窗同一时刻只允许一个请求，跨页面/入口共用此锁。
+let subscribeRequestInFlight = false;
+
+const SUBSCRIBE_BATCHES = {
+  first: ['taskAssignment', 'taskCompleted', 'taskMention'],
+  second: ['taskReminder', 'taskOverdue']
+};
+
+function getSubscribeBatchKeys(isSecondBatch) {
+  return (isSecondBatch ? SUBSCRIBE_BATCHES.second : SUBSCRIBE_BATCHES.first).slice();
+}
+
+function isSubscribeBatchCompleted(keys, results) {
+  return Array.isArray(results) && keys.every((key) => {
+    const item = results.find((entry) => entry.key === key);
+    return item && ['accept', 'reject', 'ban', 'acceptWithAudio'].includes(item.status);
+  });
+}
+
 const REMINDER_OPTIONS = [
   { label: '不提醒', minutes: -1 },
   { label: '截止时提醒', minutes: 0 },
@@ -113,6 +132,33 @@ async function markAllAsRead() {
   return list;
 }
 
+async function deleteNotification(id) {
+  if (!id) throw new Error('缺少通知 ID');
+  if (env.useCloud) {
+    await wx.cloud.callFunction({
+      name: 'taskManager',
+      data: { action: 'deleteNotification', payload: { id } }
+    });
+    return listNotifications();
+  }
+  const next = storage.getNotifications().filter((item) => item.id !== id);
+  storage.saveNotifications(next);
+  return next;
+}
+
+async function deleteReadNotifications() {
+  if (env.useCloud) {
+    await wx.cloud.callFunction({
+      name: 'taskManager',
+      data: { action: 'deleteReadNotifications' }
+    });
+    return listNotifications();
+  }
+  const next = storage.getNotifications().filter((item) => !item.read);
+  storage.saveNotifications(next);
+  return next;
+}
+
 async function scanNow() {
   if (env.useCloud) {
     // 云端提醒由服务端定时触发器执行，客户端不再主动触发全局扫描。
@@ -124,25 +170,56 @@ async function scanNow() {
 /**
  * 请求微信订阅消息授权
  */
-function requestSubscribe(keys = ['taskAssignment', 'taskCompleted']) {
+function requestSubscribe(keys = ['taskAssignment', 'taskCompleted'], source = 'unknown') {
+  // 微信原生授权请求未结束时，禁止其他入口再次拉起弹窗。
+  if (subscribeRequestInFlight) {
+    return Promise.resolve({
+      mock: false,
+      accepted: false,
+      results: [],
+      busy: true,
+      error: new Error('上一笔微信订阅授权请求尚未结束，请稍后再试。')
+    });
+  }
+
   // 微信单次订阅请求最多申请 3 个模板；按业务分组分两次由用户主动触发。
   const templates = [
     { key: 'taskAssignment', label: '新任务指派', templateId: env.subscribeTemplates.taskAssignment },
     { key: 'taskCompleted', label: '任务完成通知', templateId: env.subscribeTemplates.taskCompleted },
+    { key: 'taskMention', label: '@成员评论提醒', templateId: env.subscribeTemplates.taskMention },
     { key: 'taskReminder', label: '任务到期提醒', templateId: env.subscribeTemplates.taskReminder },
     { key: 'taskOverdue', label: '任务逾期提醒', templateId: env.subscribeTemplates.taskOverdue }
   ].filter((item) => keys.includes(item.key) && item.templateId && !item.templateId.startsWith('TEMPLATE_ID_'));
 
   if (templates.length === 0) {
+    if (!env.useCloud) {
+      return Promise.resolve({
+        mock: true,
+        accepted: true,
+        message: '当前为本地演示模式，已模拟开启微信订阅消息提醒。正式上线前请在 config/env.js 填入真实模板 ID。'
+      });
+    }
     return Promise.resolve({
-      mock: true,
-      accepted: true,
-      message: '当前为本地演示模式，已模拟开启微信订阅消息提醒。正式上线前请在 config/env.js 填入真实模板 ID。'
+      mock: false,
+      accepted: false,
+      results: [],
+      error: new Error('当前批次没有可用的订阅模板 ID，请检查 config/env.js 配置。')
     });
   }
 
+  subscribeRequestInFlight = true;
+  const requestedAt = Date.now();
+  const requestId = `sub_${requestedAt}_${Math.random().toString(36).slice(2, 8)}`;
+  console.info('[订阅授权诊断] 开始请求', { requestId, source, requestedAt, templateKeys: templates.map((item) => item.key), templateIds: templates.map((item) => item.templateId) });
   return new Promise((resolve) => {
-    wx.requestSubscribeMessage({
+    let nativeRequestCompleted = false;
+    const releaseNativeRequest = () => {
+      if (nativeRequestCompleted) return;
+      nativeRequestCompleted = true;
+      subscribeRequestInFlight = false;
+    };
+    try {
+      wx.requestSubscribeMessage({
       tmplIds: templates.map((item) => item.templateId),
       success(res) {
         const results = templates.map((item) => ({
@@ -151,17 +228,36 @@ function requestSubscribe(keys = ['taskAssignment', 'taskCompleted']) {
           templateId: item.templateId,
           status: res[item.templateId] || 'unknown'
         }));
-        resolve({
+        console.info('[订阅授权诊断] 微信返回结果', { requestId, source, requestedAt, results });
+        const currentUser = storage.getCurrentUser();
+        const saveRecords = currentUser && currentUser.id
+          ? wx.cloud.callFunction({
+              name: 'taskManager',
+              data: { action: 'saveSubscriptionRecords', payload: { records: results, source, requestId, requestedAt } }
+            }).catch((err) => {
+              console.warn('保存订阅授权记录失败:', err && (err.errMsg || err.message) || err);
+              return null;
+            })
+          : Promise.resolve(null);
+        Promise.resolve(saveRecords).finally(() => resolve({
           mock: false,
-          accepted: results.some((item) => item.status === 'accept'),
+          accepted: results.some((item) => item.status === 'accept' || item.status === 'acceptWithAudio'),
           results,
           detail: res
-        });
+        }));
       },
       fail(err) {
+        console.warn('[订阅授权诊断] 微信授权请求失败', { requestId, source, requestedAt, errMsg: err && (err.errMsg || err.message) || String(err) });
         resolve({ mock: false, accepted: false, results: [], error: err });
+      },
+      complete() {
+        releaseNativeRequest();
       }
-    });
+      });
+    } catch (err) {
+      releaseNativeRequest();
+      resolve({ mock: false, accepted: false, results: [], error: err });
+    }
   });
 }
 
@@ -172,5 +268,9 @@ module.exports = {
   listNotifications,
   markAsRead,
   markAllAsRead,
-  requestSubscribe
+  deleteNotification,
+  deleteReadNotifications,
+  requestSubscribe,
+  getSubscribeBatchKeys,
+  isSubscribeBatchCompleted
 };

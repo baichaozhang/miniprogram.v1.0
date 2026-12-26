@@ -107,7 +107,7 @@ function enrichTask(task, teams) {
       ? team.creatorId === currentUser.id ||
         (team.members || []).some((m) => m.id === currentUser.id && m.role === 'admin')
       : false;
-    canUpdateStatus = Boolean(currentUser.id && task.assigneeId === currentUser.id);
+    canUpdateStatus = Boolean(currentUser.id && (task.assigneeId === currentUser.id || task.creatorId === currentUser.id || isAdmin));
     canEdit = Boolean(currentUser.id && (isAdmin || task.creatorId === currentUser.id));
     canDelete = Boolean(currentUser.id && (isAdmin || task.creatorId === currentUser.id));
   }
@@ -212,10 +212,10 @@ async function listTasks(filters = {}) {
     );
   }
 
-  // 排序：已完成任务置顶并按完成时间倒序；未完成任务保持原有规则
+  // 排序：未完成任务置顶；未完成任务按逾期和截止时间排序；已完成任务按完成时间倒序
   list.sort((a, b) => {
-    if (a.status === 'done' && b.status !== 'done') return -1;
-    if (a.status !== 'done' && b.status === 'done') return 1;
+    if (a.status !== 'done' && b.status === 'done') return -1;
+    if (a.status === 'done' && b.status !== 'done') return 1;
     if (a.status === 'done' && b.status === 'done') {
       const completedA = Number(a.completedAt) || 0;
       const completedB = Number(b.completedAt) || 0;
@@ -278,21 +278,32 @@ async function saveTask(taskData) {
           assignmentHistory.push({ assigneeId, assigneeName, assignedBy: currentUser.id, assignedAt: now, endedAt: 0, durationMs: 0, endReason: '' });
         }
       }
+      const reopeningCompletedTask = scope === 'team' && existing.status === 'done';
+      if (reopeningCompletedTask && !changed) {
+        assignmentHistory.push({ assigneeId, assigneeName, assignedBy: currentUser.id, assignedAt: now, endedAt: 0, durationMs: 0, endReason: '' });
+      }
       tasks[idx] = {
         ...existing, ...taskData, assigneeId,
-        firstAssignedAt: scope === 'team' ? firstAssignedAt : 0,
+        status: reopeningCompletedTask ? 'todo' : (taskData.status || existing.status),
+        completedAt: reopeningCompletedTask ? null : existing.completedAt || null,
+        firstAssignedAt: scope === 'team' ? (firstAssignedAt || (reopeningCompletedTask ? now : 0)) : 0,
         assignmentHistory: scope === 'team' ? assignmentHistory : [],
-        reminded: dueChanged ? false : existing.reminded,
-        overdueNotified: scheduleChanged ? false : existing.overdueNotified,
-        reminderNotificationSent: dueChanged ? false : existing.reminderNotificationSent,
-        overdueNotificationSent: scheduleChanged ? false : existing.overdueNotificationSent,
-        reminderSubscribeSent: dueChanged ? false : existing.reminderSubscribeSent,
-        overdueSubscribeSent: scheduleChanged ? false : existing.overdueSubscribeSent,
-        reminderCycle: (existing.reminderCycle || 0) + (scheduleChanged ? 1 : 0),
-        reminderLockUntil: scheduleChanged ? 0 : existing.reminderLockUntil || 0,
+        reminded: dueChanged || reopeningCompletedTask ? false : existing.reminded,
+        overdueNotified: scheduleChanged || reopeningCompletedTask ? false : existing.overdueNotified,
+        reminderNotificationSent: dueChanged || reopeningCompletedTask ? false : existing.reminderNotificationSent,
+        overdueNotificationSent: scheduleChanged || reopeningCompletedTask ? false : existing.overdueNotificationSent,
+        reminderSubscribeSent: dueChanged || reopeningCompletedTask ? false : existing.reminderSubscribeSent,
+        overdueSubscribeSent: scheduleChanged || reopeningCompletedTask ? false : existing.overdueSubscribeSent,
+        reminderCycle: (existing.reminderCycle || 0) + (scheduleChanged || reopeningCompletedTask ? 1 : 0),
+        reminderLockUntil: scheduleChanged || reopeningCompletedTask ? 0 : existing.reminderLockUntil || 0,
         updatedAt: now
       };
       storage.saveTasks(tasks);
+      if (reopeningCompletedTask && assigneeId !== currentUser.id) {
+        const notifs = storage.getNotifications();
+        notifs.unshift({ id: `notif_reopen_${now}_${assigneeId}`, userId: assigneeId, type: 'team', title: '任务已重新指派给你', content: `${currentUser.name} 更新了已完成任务，请重新处理：${taskData.title}`, taskId: taskData.id, read: false, createdAt: now });
+        storage.saveNotifications(notifs);
+      }
       return tasks[idx];
     }
   }
@@ -436,6 +447,7 @@ async function addTaskComment(id, content, mentions = []) {
       });
       storage.saveNotifications(notifs);
     }
+
     return tasks[idx];
   }
   return null;

@@ -8,12 +8,7 @@ const INVITE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 // 任务指派与完成通知模板通过云函数环境变量配置，避免把部署配置写入代码。
 const TEMPLATE_TASK_ASSIGNMENT = process.env.TEMPLATE_TASK_ASSIGNMENT || '';
 const TEMPLATE_TASK_COMPLETED = process.env.TEMPLATE_TASK_COMPLETED || '';
-
-function formatSubscribeDate(timestamp) {
-  const date = new Date(timestamp || Date.now());
-  const pad = (value) => (value < 10 ? `0${value}` : String(value));
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
+const TEMPLATE_TASK_MENTION = process.env.TEMPLATE_TASK_MENTION || '';
 
 function formatSubscribeTime(timestamp) {
   const date = new Date(timestamp || Date.now());
@@ -32,28 +27,81 @@ function trimSubscribeValue(value, maxLength = 20) {
   return Array.from(String(value || '无')).slice(0, maxLength).join('');
 }
 
+function formatSubscribeDate(timestamp) {
+  const date = new Date(timestamp || Date.now());
+  const pad = (value) => (value < 10 ? `0${value}` : String(value));
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function maskOpenid(openid) {
+  const value = String(openid || '');
+  if (value.length <= 8) return value ? '已提供（短值）' : '';
+  return value.slice(0, 4) + '****' + value.slice(-4);
+}
+
 async function sendTaskSubscribe(openid, templateId, data, page, label) {
+  const logContext = {
+    label,
+    recipient: maskOpenid(openid),
+    templateId: templateId || '',
+    page: page || ''
+  };
   if (!openid || !templateId) {
     console.warn('[任务通知] 跳过微信订阅消息', {
-      label,
+      ...logContext,
       reason: !openid ? 'missing_recipient' : 'missing_template_id'
     });
     return false;
   }
+  console.info('[任务通知] 开始发送微信订阅消息', logContext);
   try {
-    await cloud.openapi.subscribeMessage.send({
+    const result = await cloud.openapi.subscribeMessage.send({
       touser: openid,
       templateId,
       page,
       data
     });
-    console.info('[任务通知] 微信订阅消息发送成功', { label });
+    console.info('[任务通知] 微信订阅消息发送成功', {
+      ...logContext,
+      result: result || null
+    });
     return true;
   } catch (err) {
+    const errorCode = String(err.errCode || err.code || '');
+    if (errorCode === '43101' && openid) {
+      try {
+        const userRes = await db.collection('users').where({ openid }).limit(1).get();
+        const userDoc = userRes.data && userRes.data[0];
+        if (userDoc) {
+          const records = Array.isArray(userDoc.subscriptionRecords) ? [...userDoc.subscriptionRecords] : [];
+          const key = templateId === TEMPLATE_TASK_COMPLETED
+            ? 'taskCompleted'
+            : templateId === TEMPLATE_TASK_MENTION
+              ? 'taskMention'
+              : 'taskAssignment';
+          const index = records.findIndex((item) => item.key === key);
+          const record = {
+            ...(index >= 0 ? records[index] : { key, templateId }),
+            lastSendStatus: 'refused',
+            lastSendErrorCode: errorCode,
+            lastSendErrorAt: Date.now()
+          };
+          if (index >= 0) records[index] = record;
+          else records.push(record);
+          await db.collection('users').doc(userDoc._id).update({ data: { subscriptionRecords: records } });
+        }
+      } catch (recordErr) {
+        console.warn('[任务通知] 记录微信拒绝结果失败', {
+          recipient: maskOpenid(openid),
+          errMsg: recordErr.errMsg || recordErr.message || String(recordErr)
+        });
+      }
+    }
     console.warn('[任务通知] 微信订阅消息发送失败，业务操作不受影响', {
-      label,
-      errCode: err.errCode || err.code || '',
-      errMsg: err.errMsg || err.message || String(err)
+      ...logContext,
+      errCode: errorCode,
+      errMsg: err.errMsg || err.message || String(err),
+      errStack: err.stack || ''
     });
     return false;
   }
@@ -151,8 +199,8 @@ async function assertTaskAccess(taskId, openid, mode = 'view') {
 
   const isAdmin = isTeamAdmin(team, openid);
   if (mode === 'status') {
-    if (task.assigneeId !== openid) {
-      throw new Error('仅任务负责人可修改团队任务状态');
+    if (task.assigneeId !== openid && task.creatorId !== openid && !isAdmin) {
+      throw new Error('仅任务负责人、创建者或团队管理员可修改团队任务状态');
     }
   } else if (mode === 'edit') {
     if (task.creatorId !== openid && !isAdmin) {
@@ -412,7 +460,8 @@ exports.main = async (event) => {
         const dueChanged = existing.dueAt !== payload.dueAt || existing.remindMinutes !== payload.remindMinutes;
         const overdueSettingChanged = existing.overdueRemind !== payload.overdueRemind;
         const scheduleChanged = dueChanged || overdueSettingChanged;
-        const reminderCycle = (existing.reminderCycle || 0) + (scheduleChanged ? 1 : 0);
+        const reopeningCompletedTask = scope === 'team' && existing.scope === 'team' && existing.status === 'done';
+        const reminderCycle = (existing.reminderCycle || 0) + (scheduleChanged || reopeningCompletedTask ? 1 : 0);
 
         let firstAssignedAt = existing.firstAssignedAt || 0;
         let assignmentHistory = Array.isArray(existing.assignmentHistory) ? [...existing.assignmentHistory] : [];
@@ -420,7 +469,7 @@ exports.main = async (event) => {
           const previousAssigneeId = existing.scope === 'team' ? existing.assigneeId : '';
           const assigneeChanged = previousAssigneeId !== resolvedAssigneeId || existing.scope !== 'team';
           const assigneeName = ((targetTeam.members || []).find((member) => member.id === resolvedAssigneeId) || {}).name || '团队成员';
-          if (!firstAssignedAt && existing.status !== 'done') firstAssignedAt = now;
+          if (!firstAssignedAt && (existing.status !== 'done' || reopeningCompletedTask)) firstAssignedAt = now;
           if (assigneeChanged) {
             const activeIndex = assignmentHistory.findIndex((item) => !item.endedAt);
             if (activeIndex !== -1) {
@@ -432,13 +481,13 @@ exports.main = async (event) => {
                 endReason: 'reassigned'
               };
             }
-            if (existing.status !== 'done') {
+            if (existing.status !== 'done' || reopeningCompletedTask) {
               assignmentHistory.push({
                 assigneeId: resolvedAssigneeId, assigneeName, assignedBy: OPENID,
                 assignedAt: now, endedAt: 0, durationMs: 0, endReason: ''
               });
             }
-          } else if (!assignmentHistory.length && existing.status !== 'done') {
+          } else if (reopeningCompletedTask || !assignmentHistory.length && existing.status !== 'done') {
             // 旧任务仅从首次可确认的本次编辑开始统计，不补造过去的指派时间。
             assignmentHistory.push({
               assigneeId: resolvedAssigneeId, assigneeName, assignedBy: OPENID,
@@ -460,17 +509,44 @@ exports.main = async (event) => {
             dueAt: payload.dueAt,
             remindMinutes: payload.remindMinutes,
             overdueRemind: payload.overdueRemind,
-            reminded: dueChanged ? false : existing.reminded,
-            overdueNotified: dueChanged || overdueSettingChanged ? false : existing.overdueNotified,
-            reminderNotificationSent: dueChanged ? false : existing.reminderNotificationSent,
-            overdueNotificationSent: dueChanged || overdueSettingChanged ? false : existing.overdueNotificationSent,
-            reminderSubscribeSent: dueChanged ? false : existing.reminderSubscribeSent,
-            overdueSubscribeSent: dueChanged || overdueSettingChanged ? false : existing.overdueSubscribeSent,
+            status: reopeningCompletedTask ? 'todo' : existing.status,
+            completedAt: reopeningCompletedTask ? null : existing.completedAt || null,
+            reminded: dueChanged || reopeningCompletedTask ? false : existing.reminded,
+            overdueNotified: dueChanged || overdueSettingChanged || reopeningCompletedTask ? false : existing.overdueNotified,
+            reminderNotificationSent: dueChanged || reopeningCompletedTask ? false : existing.reminderNotificationSent,
+            overdueNotificationSent: dueChanged || overdueSettingChanged || reopeningCompletedTask ? false : existing.overdueNotificationSent,
+            reminderSubscribeSent: dueChanged || reopeningCompletedTask ? false : existing.reminderSubscribeSent,
+            overdueSubscribeSent: dueChanged || overdueSettingChanged || reopeningCompletedTask ? false : existing.overdueSubscribeSent,
             reminderCycle,
-            reminderLockUntil: scheduleChanged ? 0 : existing.reminderLockUntil || 0,
+            reminderLockUntil: scheduleChanged || reopeningCompletedTask ? 0 : existing.reminderLockUntil || 0,
             updatedAt: now
           }
         });
+
+        if (reopeningCompletedTask && resolvedAssigneeId && resolvedAssigneeId !== OPENID) {
+          await db.collection('notifications').add({
+            data: {
+              userId: resolvedAssigneeId,
+              type: 'team',
+              title: '任务已重新指派给你',
+              content: user.name + ' 更新了已完成任务，请重新处理：' + payload.title,
+              taskId: payload.id,
+              read: false,
+              createdAt: now
+            }
+          });
+          await sendTaskSubscribe(
+            resolvedAssigneeId, TEMPLATE_TASK_ASSIGNMENT,
+            {
+              thing1: { value: trimSubscribeValue(payload.title) },
+              name2: { value: trimSubscribeValue(user.name, 10) },
+              date3: { value: formatSubscribeDate(payload.dueAt) },
+              thing11: { value: trimSubscribeValue(payload.description || '请查看任务详情') }
+            },
+            'pages/task-detail/task-detail?id=' + payload.id,
+            'task_assignment'
+          );
+        }
         return { id: payload.id };
       }
 
@@ -687,8 +763,15 @@ exports.main = async (event) => {
               createdAt: now
             }
           });
+          await sendTaskSubscribe(m.id, TEMPLATE_TASK_MENTION, {
+            name1: { value: trimSubscribeValue(task.title) },
+            name3: { value: trimSubscribeValue(user.name, 10) },
+            date4: { value: formatSubscribeDate(now) },
+            thing2: { value: trimSubscribeValue(payload.content || '有人在任务中提到了你') }
+          }, `pages/task-detail/task-detail?id=${task._id}`, 'task_mention');
         }
       }
+
       return { ok: true };
     }
 
@@ -1018,6 +1101,63 @@ exports.main = async (event) => {
       return { ok: true };
     }
 
+    case 'saveSubscriptionRecords': {
+      const allowedKeys = new Set(['taskAssignment', 'taskCompleted', 'taskMention', 'taskReminder', 'taskOverdue']);
+      const allowedStatuses = new Set(['accept', 'reject', 'ban', 'acceptWithAudio', 'unknown']);
+      const records = Array.isArray(payload.records) ? payload.records : [];
+      const source = ['profile', 'notification-guide'].includes(payload.source) ? payload.source : 'unknown';
+      const requestId = typeof payload.requestId === 'string' ? payload.requestId.slice(0, 80) : '';
+      const requestedAt = Number(payload.requestedAt) || Date.now();
+      const recordedAt = Date.now();
+      const cleanRecords = records.filter((item) =>
+        item && allowedKeys.has(item.key) && allowedStatuses.has(item.status) &&
+        typeof item.templateId === 'string' && item.templateId
+      ).map((item) => ({
+        key: item.key,
+        templateId: item.templateId,
+        status: item.status,
+        updatedAt: recordedAt
+      }));
+      if (!cleanRecords.length) return { ok: true, saved: 0, eventsSaved: 0 };
+      const userRes = await db.collection('users').where({ openid: OPENID }).limit(1).get();
+      const existing = userRes.data[0] || null;
+      const previous = existing && Array.isArray(existing.subscriptionRecords) ? existing.subscriptionRecords : [];
+      const next = [...previous];
+      cleanRecords.forEach((record) => {
+        const index = next.findIndex((item) => item.key === record.key);
+        if (index >= 0) next[index] = { ...next[index], ...record };
+        else next.push(record);
+      });
+      const previousEvents = existing && Array.isArray(existing.subscriptionAuthorizationEvents)
+        ? existing.subscriptionAuthorizationEvents : [];
+      const newEvents = cleanRecords.map((record) => ({
+        requestId,
+        source,
+        requestedAt,
+        recordedAt,
+        key: record.key,
+        templateId: record.templateId,
+        status: record.status
+      }));
+      const authorizationEvents = [...previousEvents, ...newEvents].slice(-100);
+      if (existing) {
+        await db.collection('users').doc(existing._id).update({
+          data: { subscriptionRecords: next, subscriptionAuthorizationEvents: authorizationEvents, updatedAt: recordedAt }
+        });
+      } else {
+        const user = buildDefaultUser(OPENID);
+        await db.collection('users').add({
+          data: { ...user, subscriptionRecords: cleanRecords, subscriptionAuthorizationEvents: authorizationEvents }
+        });
+      }
+      console.info('[订阅授权诊断] 授权事件已保存', {
+        recipient: maskOpenid(OPENID), requestId, source,
+        requestedAt, eventsSaved: newEvents.length,
+        results: newEvents.map((item) => ({ key: item.key, status: item.status }))
+      });
+      return { ok: true, saved: cleanRecords.length, eventsSaved: newEvents.length };
+    }
+
     case 'listNotifications': {
       const PAGE_SIZE = 100;
       const allNotifications = [];
@@ -1056,6 +1196,21 @@ exports.main = async (event) => {
         .where({ userId: OPENID, read: false })
         .update({ data: { read: true } });
       return { ok: true };
+    }
+
+    case 'deleteNotification': {
+      if (!payload.id) throw new Error('缺少通知 ID');
+      const result = await db.collection('notifications')
+        .where({ _id: payload.id, userId: OPENID })
+        .remove();
+      return { ok: true, deleted: result.stats ? result.stats.removed : 0 };
+    }
+
+    case 'deleteReadNotifications': {
+      const result = await db.collection('notifications')
+        .where({ userId: OPENID, read: true })
+        .remove();
+      return { ok: true, deleted: result.stats ? result.stats.removed : 0 };
     }
 
     default:

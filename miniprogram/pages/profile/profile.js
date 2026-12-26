@@ -18,6 +18,7 @@ Page({
     useCloud: env.useCloud,
     notifications: [],
     unreadCount: 0,
+    readCount: 0,
     showProfileModal: false,
     editName: '',
     editRole: '',
@@ -25,7 +26,8 @@ Page({
     editAvatarSrc: '',
     editAvatarText: '微',
     savingProfile: false,
-    subscribeNextBatch: false
+    subscribeNextBatch: false,
+    subscribeSubmitting: false
   },
 
   async onShow() {
@@ -49,8 +51,9 @@ Page({
         typeLabel: n.type === 'overdue' ? '逾期提醒' : n.type === 'reminder' ? '到期提醒' : n.type === 'taskCompleted' ? '任务完成' : '团队动态'
       }));
       const unreadCount = list.filter((n) => !n.read).length;
+      const readCount = list.length - unreadCount;
 
-      this.setData({ notifications: list, unreadCount });
+      this.setData({ notifications: list, unreadCount, readCount });
       getApp().refreshReminderBadge();
     } catch (err) {
       console.error('加载提醒中心失败:', err);
@@ -165,6 +168,43 @@ Page({
     }
   },
 
+  async onDeleteNotification(e) {
+    const { id } = e.currentTarget.dataset;
+    if (!id) return;
+    wx.showModal({
+      title: '删除通知',
+      content: '确定删除这条通知吗？删除后无法恢复。',
+      success: async (res) => {
+        if (!res.confirm) return;
+        try {
+          await reminderService.deleteNotification(id);
+          await this.loadData();
+          wx.showToast({ title: '通知已删除', icon: 'success' });
+        } catch (err) {
+          wx.showToast({ title: err.message || '删除失败，请重试', icon: 'none' });
+        }
+      }
+    });
+  },
+
+  async onClearReadNotifications() {
+    if (!this.data.readCount) return;
+    wx.showModal({
+      title: '清空已读通知',
+      content: `确定删除全部 ${this.data.readCount} 条已读通知吗？未读通知会保留，删除后无法恢复。`,
+      success: async (res) => {
+        if (!res.confirm) return;
+        try {
+          await reminderService.deleteReadNotifications();
+          await this.loadData();
+          wx.showToast({ title: '已读通知已清空', icon: 'success' });
+        } catch (err) {
+          wx.showToast({ title: err.message || '清空失败，请重试', icon: 'none' });
+        }
+      }
+    });
+  },
+
   async onMarkAllRead() {
     try {
       await reminderService.markAllAsRead();
@@ -176,13 +216,13 @@ Page({
   },
 
   async onRequestSubscribe() {
+    if (this.data.subscribeSubmitting) return;
+    this.setData({ subscribeSubmitting: true });
     try {
       const batchKey = getSubscribeBatchKey();
       const isSecondBatch = !!wx.getStorageSync(batchKey);
-      const keys = isSecondBatch
-        ? ['taskReminder', 'taskOverdue']
-        : ['taskAssignment', 'taskCompleted'];
-      const res = await reminderService.requestSubscribe(keys);
+      const keys = reminderService.getSubscribeBatchKeys(isSecondBatch);
+      const res = await reminderService.requestSubscribe(keys, 'profile');
       if (res.mock) {
         wx.showModal({
           title: '订阅消息授权说明',
@@ -192,11 +232,17 @@ Page({
         return;
       }
 
+      if (res.busy) {
+        wx.showToast({ title: '上一笔授权尚未结束，请稍后再试', icon: 'none' });
+        return;
+      }
+
       if (res.results && res.results.length > 0) {
-        if (isSecondBatch) {
+        const batchCompleted = reminderService.isSubscribeBatchCompleted(keys, res.results);
+        if (batchCompleted && isSecondBatch) {
           wx.removeStorageSync(batchKey);
           this.setData({ subscribeNextBatch: false });
-        } else {
+        } else if (batchCompleted) {
           wx.setStorageSync(batchKey, true);
           this.setData({ subscribeNextBatch: true });
         }
@@ -230,6 +276,8 @@ Page({
     } catch (err) {
       wx.showToast({ title: '授权操作失败，请重试', icon: 'none' });
       console.error('订阅消息授权失败:', err);
+    } finally {
+      this.setData({ subscribeSubmitting: false });
     }
   },
 

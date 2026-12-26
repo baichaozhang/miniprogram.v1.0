@@ -430,6 +430,24 @@ async function addTaskComment(id, content, mentions = []) {
     tasks[idx].updatedAt = now;
     storage.saveTasks(tasks);
 
+    if (tasks[idx].scope === 'team' && Array.isArray(mentions) && mentions.length > 0) {
+      const notifs = storage.getNotifications();
+      mentions.forEach((m) => {
+        if (m && m.id && m.id !== currentUser.id) {
+          notifs.unshift({
+            id: `notif_mention_${now}_${m.id}`,
+            type: 'team',
+            title: `${currentUser.name} 在任务中 @ 了你`,
+            content: `「${tasks[idx].title}」：${String(content).slice(0, 60)}`,
+            taskId: tasks[idx].id,
+            read: false,
+            createdAt: now
+          });
+        }
+      });
+      storage.saveNotifications(notifs);
+    }
+
     return tasks[idx];
   }
   return null;
